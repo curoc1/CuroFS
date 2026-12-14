@@ -1,4 +1,4 @@
-use crate::profiles::{Folder, Profile};
+use crate::profiles::{Folder, Profile, remote_path};
 use anyhow::{Context, Result, ensure};
 use base64::{
     Engine,
@@ -85,7 +85,13 @@ pub fn visit(
         )
         .await
         .context("SSH bağlantısı zaman aşımına uğradı.")?
-        .context("SSH bağlantısı kurulamadı. Adresi ve sunucu parmak izini doğrula.")?;
+        .map_err(|e| match e {
+            russh::Error::UnknownKey if p.host_key.is_empty() =>
+                anyhow::anyhow!("Sunucu kimliği onaylanmadı. Parola gönderilmedi."),
+            russh::Error::UnknownKey =>
+                anyhow::anyhow!("Sunucu kimliği değişti. Bağlantı durduruldu. Yöneticinle doğrula."),
+            _ => anyhow::anyhow!("SSH bağlantısı kurulamadı. Adres ve portu kontrol et. Uzak bilgisayarda SSH açık olmalı.")
+        })?;
         let (algorithm, host_key) = pin
             .lock()
             .unwrap()
@@ -129,6 +135,7 @@ pub fn visit(
                     .canonicalize(if location.is_empty() { "." } else { &location })
                     .await
                     .context("Uzak yol bulunamadı.")?;
+                let dir = remote_path(&dir);
                 let mut children: Vec<_> = sftp
                     .read_dir(dir.as_str())
                     .await
@@ -143,7 +150,7 @@ pub fn visit(
             if p.folders.is_empty() {
                 p.folders.push(Folder {
                     alias: "Ev".into(),
-                    path: sftp.canonicalize(".").await?,
+                    path: remote_path(&sftp.canonicalize(".").await?),
                 });
             }
             p.validate(true)?;

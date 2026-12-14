@@ -1,7 +1,7 @@
 param([string]$MakeNSIS="makensis.exe")
 $ErrorActionPreference="Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
-$out=Join-Path $PWD 'artifacts\publish-v2'
+$out=Join-Path $PWD 'artifacts\publish-v3'
 New-Item -ItemType Directory -Force $out | Out-Null
 cargo build --release --locked
 if($LASTEXITCODE){throw 'Cargo build failed'}
@@ -11,6 +11,8 @@ $release=Join-Path $meta.target_directory 'release'
 foreach($exe in @('CuroFS.exe','curofs-cli.exe')){
  Copy-Item -LiteralPath (Join-Path $release $exe) -Destination $out
 }
+$wv=$meta.packages | Where-Object name -eq 'webview2-com-sys'
+Copy-Item -LiteralPath (Join-Path (Split-Path $wv.manifest_path) 'x64\WebView2Loader.dll') -Destination $out
 $zip=Join-Path $PWD 'artifacts\rclone.zip'
 if(!(Test-Path $zip)){
  Invoke-WebRequest 'https://downloads.rclone.org/v1.74.3/rclone-v1.74.3-windows-amd64.zip' -OutFile $zip
@@ -28,6 +30,12 @@ $licenses=foreach($pkg in $meta.packages | Where-Object source -Like 'registry*'
 (@(Get-Content docs\licenses\rclone.txt -Raw) + $licenses) | Set-Content "$out\THIRD-PARTY.txt" -Encoding utf8
 & "$out\curofs-cli.exe" version
 if($LASTEXITCODE){throw 'CLI smoke test failed'}
+$bootstrap = Join-Path $PWD 'artifacts\MicrosoftEdgeWebview2Setup.exe'
+if(!(Test-Path $bootstrap)){
+ Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $bootstrap
+}
+$sig=Get-AuthenticodeSignature -LiteralPath $bootstrap
+if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '^CN=Microsoft Corporation,'){throw 'Invalid WebView2 signature'}
 & $MakeNSIS /INPUTCHARSET UTF8 /V2 setup\CuroFS.nsi
 if($LASTEXITCODE){throw 'NSIS failed'}
-Get-FileHash artifacts\CuroFS-Setup-v2.0.0-x64.exe | Format-List
+Get-FileHash artifacts\CuroFS-Setup-v3.0.0-x64.exe | Format-List

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CuroFS</title>
+<style>/*theme*/</style>
+</head>
+<body>
+<aside>
+<div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path stroke="#74eddf" d="M29 9 17 3 4 10v14l13 7 12-6"/><path stroke="white" d="m6 11 11 6 11-5M17 17v12"/></svg>CuroFS</div>
+<section class="hero">
+<svg class="art" viewBox="0 0 320 243" aria-hidden="true">
+<defs>
+ <linearGradient id="top" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#99b7ff"/></linearGradient>
+ <linearGradient id="edge"><stop stop-color="#647adb"/><stop offset=".49" stop-color="#a8cfff"/><stop offset=".51" stop-color="#5877d3"/><stop offset="1" stop-color="#24418c"/></linearGradient>
+ <linearGradient id="folder" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#93f9ef"/><stop offset="1" stop-color="#24b3c2"/></linearGradient>
+ <g id="drive">
+ <path fill="url(#edge)" d="M61 122v23q0 6 9 10l80 39q10 5 20 0l80-39q9-4 9-10v-23z"/>
+ <path fill="url(#top)" stroke="#d7ddff" d="M70 115l80-39q10-5 20 0l80 39q18 8 0 17l-80 39q-10 5-20 0l-80-39q-18-9 0-17"/>
+ <path stroke="#103b77" stroke-width="4" stroke-linecap="round" d="m79 146 37 18"/>
+ <path stroke="#85fff1" stroke-width="5" stroke-linecap="round" d="m218 157 6-3m8-4 7-3"/>
+ </g>
+</defs>
+<g fill="none" stroke="#859aff" opacity=".38"><path d="M0 164 160 85l160 79M0 198l160-79 160 79M0 92l160 79 160-79M0 58l160 79 160-79"/><path stroke-dasharray="4 5" d="M160 205 23 137V76m137 129 135-68V89"/></g>
+<g fill="#89f8ed"><circle cx="23" cy="76" r="3"/><circle cx="295" cy="89" r="3"/><circle cx="264" cy="46" r="2"/><circle cx="74" cy="45" r="2"/></g>
+<use href="#drive" y="27"/><use href="#drive" y="-3"/>
+<path d="m116 114 87-38 25 13-84 43z" fill="#4669c6" opacity=".4"/>
+<g transform="matrix(.96 -.42 .02 1 101 61)">
+<path d="M0 53V4q0-5 6-5h32l10 12h51q6 0 6 6v50H6q-6 0-6-6z" fill="#1387a9"/>
+<rect x="8" y="17" width="91" height="44" rx="4" fill="white"/>
+<path d="M3 63 13 29q2-6 8-6h89q6 0 4 7l-10 33q-1 5-8 5H8q-5 0-5-5" fill="url(#folder)" stroke="#a2fff5"/>
+</g></svg>
+<h2>Dosyaların<br>hep elinin altında.</h2>
+<p>Windows’ta oturum açtığında disklerin otomatik bağlanır. Ayırdığın diskler sen bağlayana kadar kapalı kalır.</p>
+</section>
+<footer><button id="help">Bağlantı yardımı</button><button id="exit">Çıkış</button></footer>
+</aside>
+<main>
+<div class="content">
+<div id="alert" role="alert" hidden></div>
+<section id="home" hidden>
+<header><h1>Disklerim</h1><button class="primary" id="new">＋ Disk ekle</button></header>
+<p>Pencereyi kapatsan da disklerin bağlı kalır.</p>
+<div id="cards"></div>
+</section>
+<form id="editor" autocomplete="off" hidden>
+<fieldset>
+<header><h1 id="heading">Disk bağla</h1><button type="button" class="link" id="cancel">Vazgeç</button></header>
+<p id="intro">Windows veya Linux bilgisayarının SSH bilgilerini gir.</p>
+<label for="host">Sunucu adresi</label>
+<input id="host" required placeholder="IP adresi veya sunucu adı" spellcheck="false">
+<span class="hint" id="parsed">kullanıcı@sunucu:port biçiminde de yapıştırabilirsin.</span>
+<label for="user">Kullanıcı adı</label>
+<input id="user" required placeholder="SSH kullanıcı adın" spellcheck="false">
+<div class="between"><label for="password" id="secretLabel">Parola</label><button class="link" type="button" id="method">SSH anahtarı kullan</button></div>
+<div id="keyrow" hidden><button type="button" id="pick">Anahtar dosyası seç</button><small id="file"></small></div>
+<div class="password"><input id="password" type="password" autocomplete="new-password" placeholder="SSH parolan" required><button type="button" class="link" id="reveal">Göster</button></div>
+<details id="more"><summary>Klasörler ve diğer seçenekler</summary>
+<div class="row"><label>Disk adı<input id="name" maxlength="32" placeholder="Sunucu adı"></label>
+<label>Harf<select id="letter"></select></label><label>SSH portu<input id="port" type="number" value="22" min="1" max="65535" required></label></div>
+<label class="check"><input type="checkbox" id="ro">Salt okunur bağla</label>
+<p class="hint">Klasör seçmezsen hesabının başlangıç klasörü bağlanır.</p>
+<div id="list"></div>
+<div class="row"><button id="browse" type="button">Sunucudan seç</button><button id="manual" type="button">Yol yaz</button></div>
+<div id="picker" hidden>
+<strong id="location"></strong>
+<div id="dirs"></div>
+<div class="row"><button type="button" id="up">Üst klasör</button><button type="button" class="primary" id="add">Bu klasörü ekle</button></div>
+</div>
+</details>
+<button type="submit" class="primary" id="submit">Diski bağla</button>
+<small class="note">Parolan bu Windows hesabında şifrelenerek saklanır.</small>
+</fieldset>
+</form>
+<p id="progress" role="status"></p>
+</div>
+</main>
+<dialog id="guide"><h2>Bağlantı yardımı</h2>
+<p>Uzak bilgisayarda SSH ve SFTP açık olmalı. CuroFS dosyaları göstermek için uzak bilgisayara ek uygulama kurmaz.</p>
+<h3>Hangi adresi girmeliyim?</h3>
+<p>Bilgisayarın IP adresini veya adını yaz. Özel port varsa örneğin <b>ada@sunucu:2222</b> yapıştır. Port belirtilmezse 22 kullanılır.</p>
+<h3>Bağlanamıyorsan</h3>
+<p>Windows’ta OpenSSH Server ve sshd hizmetini, Linux’ta OpenSSH sunucusunu kontrol ettir. Ağdan erişime izin verildiğini yöneticin doğrulayabilir.</p>
+<h3>İlk bağlantı</h3>
+<p>Gösterilen parmak izini sunucu sahibinden aldığın değerle karşılaştır. Eşleşmiyorsa onaylama.</p>
+<h3>Birden fazla klasör</h3>
+<p>Klasörler ve diğer seçenekleri aç. Sunucudan seç ile klasöre girip ekle. Kayıtlı bir diski düzenlemek için önce Ayır’a bas.</p>
+<button class="primary" id="got">Anladım</button></dialog>
+<script>/*code*/</script>
+</body></html>

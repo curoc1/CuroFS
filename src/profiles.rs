@@ -247,3 +247,81 @@ pub fn save(dir: &Path, profiles: &[Profile]) -> Result<()> {
     fs::rename(temp, file).context("Bağlantı kaydedilemedi.")?;
     Ok(())
 }
+
+/// Accept pasted endpoints without interpreting a shell command or embedded password.
+pub fn endpoint(address: &str, username: &str, port: u16) -> Result<(String, String, u16)> {
+    let raw = address.trim();
+    let raw = raw
+        .strip_prefix("ssh://")
+        .or_else(|| raw.strip_prefix("sftp://"))
+        .unwrap_or(raw)
+        .trim_end_matches('/');
+    let (user, host) = match raw.rsplit_once('@') {
+        Some((u, h)) => {
+            ensure!(
+                !u.contains([':', '/', '@']) && !u.is_empty(),
+                "Adrese parola ekleme. Kullanıcı adı ve sunucu yeterli."
+            );
+            (u, h)
+        }
+        None => (username.trim(), raw),
+    };
+    let (host, explicit) = if let Some(part) = host.strip_prefix('[') {
+        let (ip, end) = part
+            .split_once(']')
+            .context("IPv6 adresinin sonuna ] ekle.")?;
+        ensure!(
+            ip.parse::<std::net::Ipv6Addr>().is_ok(),
+            "IPv6 adresini kontrol et."
+        );
+        (
+            ip,
+            if end.is_empty() {
+                None
+            } else {
+                Some(
+                    end.strip_prefix(':')
+                        .context("Portu iki noktadan sonra yaz.")?,
+                )
+            },
+        )
+    } else if host.matches(':').count() == 1 {
+        let (h, p) = host.split_once(':').unwrap();
+        (h, Some(p))
+    } else {
+        (host, None)
+    };
+    let port = explicit
+        .map(str::parse::<u16>)
+        .transpose()
+        .context("Port 1 ile 65535 arasında olmalı.")?
+        .unwrap_or(port);
+    ensure!(port > 0, "Port 1 ile 65535 arasında olmalı.");
+    ensure!(
+        !host.is_empty() && !host.contains('/'),
+        "Yalnızca sunucu adresini gir. Klasörü aşağıdan seçebilirsin."
+    );
+    ensure!(!user.is_empty(), "SSH kullanıcı adını gir.");
+    Ok((host.to_ascii_lowercase(), user.to_owned(), port))
+}
+
+pub fn remote_path(input: &str) -> String {
+    let bare = input.strip_prefix('/').unwrap_or(input);
+    let b = bare.as_bytes();
+    if b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'/' | b'\\') {
+        return format!("/{}", bare.replace('\\', "/"));
+    }
+    input.to_owned()
+}
+
+pub fn persist(dir: &Path, list: &mut Vec<Profile>, p: Profile) -> Result<()> {
+    let mut next = list.clone();
+    if let Some(old) = next.iter_mut().find(|x| x.id == p.id) {
+        *old = p
+    } else {
+        next.push(p)
+    }
+    save(dir, &next)?;
+    *list = next;
+    Ok(())
+}

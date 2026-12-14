@@ -220,7 +220,13 @@ fn real_drives() -> Result<()> {
         ensure!(dirs.children.contains(&"two words".to_string()));
         let mut changed = p.clone();
         changed.host_key = "bad".into();
-        ensure!(visit(&mut changed, None, |_| true).is_err());
+        ensure!(
+            visit(&mut changed, None, |_| true)
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("kimliği değişti")
+        );
     }
     let mut bad = pa.clone();
     bad.protected_secret = protect("wrong")?;
@@ -233,6 +239,9 @@ fn real_drives() -> Result<()> {
             mounts.push(Mount::start(p, &exe, &one.0)?);
         }
         ensure!(mounts.iter_mut().all(|m| m.running() && occupied(m.letter)));
+        for (p, m) in profiles.iter().zip(&mounts) {
+            ensure!(m.healthy(p), "Remote folders not healthy");
+        }
         for p in &profiles {
             let l = p.letter;
             ensure!(fs::read_to_string(format!(r"{l}:\Bir\read.txt"))? == l.to_string());
@@ -263,4 +272,87 @@ fn real_drives() -> Result<()> {
     m.stop()?;
     ensure!(blocked && !one.0.join("data/one/blocked.txt").exists());
     Ok(())
+}
+#[test]
+fn pasted_connections() -> Result<()> {
+    for (a, u, port, h) in [
+        ("ssh://ada@sample.net:2200/", "ada", 2200, "sample.net"),
+        ("sftp://ada@[2001:db8::1]:2222", "ada", 2222, "2001:db8::1"),
+        ("sample.net", "demo", 22, "sample.net"),
+        ("[::1]", "demo", 22, "::1"),
+        ("::1", "demo", 22, "::1"),
+        ("HOST:8022", "demo", 8022, "host"),
+    ] {
+        assert_eq!(
+            endpoint(a, "demo", 22)?,
+            (h.to_string(), u.to_string(), port)
+        )
+    }
+    for a in [
+        "a:0",
+        "a:70000",
+        "[a]",
+        "u:password@host",
+        "ssh://u@host/data",
+        "a:-1",
+    ] {
+        assert!(endpoint(a, "demo", 22).is_err());
+    }
+    Ok(())
+}
+#[test]
+fn windows_linux_paths() {
+    for s in [r"C:\Users\Ada", "C:/Users/Ada", "/C:/Users/Ada"] {
+        assert_eq!(remote_path(s), "/C:/Users/Ada");
+    }
+    assert_eq!(remote_path("/home/ada"), "/home/ada");
+}
+#[test]
+fn intentional_detach_survives_restart() -> Result<()> {
+    let t = Temp::new();
+    let mut p = example();
+    let mut list = vec![];
+    for wanted in [true, false, true] {
+        p.auto_mount = wanted;
+        persist(&t.0, &mut list, p.clone())?;
+        let disk = load(&t.0)?;
+        assert_eq!(disk.len(), 1);
+        assert_eq!(disk[0].auto_mount, wanted);
+        assert!(disk[0].secret()?.as_str() == p.secret()?.as_str());
+    }
+    Ok(())
+}
+
+// Optional fixture: a private loopback SSH transport backed by the OS sftp-server.
+#[test]
+#[ignore = "requires CUROFS_OS_* loopback fixture"]
+fn native_sftp() -> Result<()> {
+    let tmp = Temp::new();
+    let exe = PathBuf::from(std::env::var("CUROFS_TEST_RCLONE")?);
+    let mut p = Profile {
+        port: std::env::var("CUROFS_OS_PORT")?.parse()?,
+        protected_secret: protect(&std::env::var("CUROFS_OS_SECRET")?)?,
+        letter: "YXWVUTSRQPONMLKJ".chars().find(|c| !occupied(*c)).unwrap(),
+        folders: vec![],
+        ..example()
+    };
+    let fingerprint = std::env::var("CUROFS_OS_FP")?;
+    let dir = visit(&mut p, Some(String::new()), move |k| k == fingerprint)?.unwrap();
+    ensure!(
+        dir.children.contains(&"fixture".to_owned()),
+        "unexpected working directory"
+    );
+    visit(&mut p, None, |_| false)?;
+    ensure!(p.folders[0].path == dir.dir);
+    let mut m = Mount::start(&p, &exe, &tmp.0)?;
+    let result = (|| -> Result<()> {
+        ensure!(m.healthy(&p), "remote health");
+        let base = PathBuf::from(format!(r"{}:\Ev\fixture", p.letter));
+        ensure!(fs::read_to_string(base.join("source.txt"))? == "CuroFS");
+        fs::write(base.join("test.txt"), "passed")?;
+        thread::sleep(Duration::from_secs(3));
+        Ok(())
+    })();
+    m.stop()?;
+    result
 }

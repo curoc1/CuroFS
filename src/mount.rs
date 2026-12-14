@@ -66,6 +66,11 @@ pub fn upstreams(p: &Profile) -> String {
 }
 pub struct Mount {
     child: Child,
+    pub monitor: Monitor,
+    pub letter: char,
+}
+#[derive(Clone)]
+pub struct Monitor {
     port: u16,
     auth: Zeroizing<String>,
     pub letter: char,
@@ -174,8 +179,11 @@ impl Mount {
         let auth = Zeroizing::new(STANDARD.encode(format!("curofs:{}", pass.as_str())));
         let mut m = Self {
             child,
-            port,
-            auth,
+            monitor: Monitor {
+                port,
+                auth,
+                letter: p.letter,
+            },
             letter: p.letter,
         };
         let now = Instant::now();
@@ -203,6 +211,29 @@ impl Mount {
         matches!(self.child.try_wait(), Ok(None))
     }
     fn call(&self, endpoint: &str) -> Result<Value> {
+        self.monitor.call(endpoint)
+    }
+    pub fn healthy(&self, p: &Profile) -> bool {
+        self.monitor.healthy(p)
+    }
+}
+impl Monitor {
+    fn call(&self, endpoint: &str) -> Result<Value> {
+        self.request(endpoint, "{}")
+    }
+    pub fn healthy(&self, p: &Profile) -> bool {
+        if !occupied(self.letter) {
+            return false;
+        }
+        p.folders.iter().all(|f| {
+            let body =
+                serde_json::json!({"fs":"source:/", "remote":f.path.trim_start_matches('/')})
+                    .to_string();
+            self.request("operations/stat", &body)
+                .is_ok_and(|v| v["item"]["IsDir"] == true)
+        })
+    }
+    fn request(&self, endpoint: &str, data: &str) -> Result<Value> {
         let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, self.port));
         let timeout = Duration::from_secs(5);
         let mut conn = TcpStream::connect_timeout(&addr, timeout)?;
@@ -210,8 +241,9 @@ impl Mount {
         conn.set_write_timeout(Some(timeout))?;
         write!(
             conn,
-            "POST /{endpoint} HTTP/1.0\r\nHost: {addr}\r\nAuthorization: Basic {}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}",
-            self.auth.as_str()
+            "POST /{endpoint} HTTP/1.0\r\nHost: {addr}\r\nAuthorization: Basic {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{data}",
+            self.auth.as_str(),
+            data.len()
         )?;
         let mut response = String::new();
         conn.take(4 * 1024 * 1024).read_to_string(&mut response)?;
@@ -224,16 +256,27 @@ impl Mount {
         );
         Ok(serde_json::from_str(body)?)
     }
+}
+impl Mount {
     pub fn stop(&mut self) -> Result<()> {
         if !self.running() {
             return Ok(());
         }
-        let transfers = self.call("core/stats")?;
-        let stats = self.call("vfs/stats")?;
-        ensure!(
-            idle(&transfers, &stats),
-            "Açık dosya veya bekleyen aktarım var. Dosyaları kapatıp tekrar dene."
-        );
+        // Let normal write-back finish without asking the user to click again.
+        // Never force an unmount when RC cannot confirm it is safe.
+        let started = Instant::now();
+        loop {
+            let transfers = self.call("core/stats")?;
+            let stats = self.call("vfs/stats")?;
+            if idle(&transfers, &stats) {
+                break;
+            }
+            ensure!(
+                started.elapsed() < Duration::from_secs(8),
+                "Açık dosya veya bekleyen aktarım var. Dosyaları kapatıp tekrar dene."
+            );
+            thread::sleep(Duration::from_millis(400));
+        }
         self.call("core/quit")?;
         for _ in 0..100 {
             if !self.running() && !occupied(self.letter) {

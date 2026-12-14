@@ -1,6 +1,6 @@
 [package]
 name = "curofs"
-version = "2.0.0"
+version = "3.0.0"
 edition = "2024"
 publish = false
 autobins = false
@@ -14,6 +14,9 @@ name = "curofs-cli"
 path = "src/cli.rs"
 
 [dependencies]
+webview2-com = '0.39.1'
+windows = '0.62'
+windows-core = '0.62'
 anyhow = "1"
 base64 = "0.22"
 serde = {version = "1", features = ["derive"]}

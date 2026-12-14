@@ -2,16 +2,16 @@ Unicode true
 !include "x64.nsh"
 !include "LogicLib.nsh"
 Name "CuroFS"
-OutFile "..\artifacts\CuroFS-Setup-v2.0.0-x64.exe"
+OutFile "..\artifacts\CuroFS-Setup-v3.0.0-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\CuroFS"
 RequestExecutionLevel user
 Icon "CuroFS.ico"
 UninstallIcon "CuroFS.ico"
-VIProductVersion "2.0.0.0"
+VIProductVersion "3.0.0.0"
 VIAddVersionKey "ProductName" "CuroFS"
 VIAddVersionKey "FileDescription" "CuroFS Kurulum"
 VIAddVersionKey "LegalCopyright" "CurocX"
-VIAddVersionKey "FileVersion" "2.0.0"
+VIAddVersionKey "FileVersion" "3.0.0"
 SetCompressor /SOLID zlib
 
 AutoCloseWindow true
@@ -37,13 +37,32 @@ Section
         Abort
     ${EndIf}
     !insertmacro checkApp
+    !define WV "SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+    ReadRegStr $0 HKLM "${WV}" "pv"
+    ${If} $0 == ""
+    ${OrIf} $0 == "0.0.0.0"
+        ReadRegStr $0 HKCU "${WV}" "pv"
+        ${If} $0 == ""
+        ${OrIf} $0 == "0.0.0.0"
+            InitPluginsDir
+            SetOutPath "$PLUGINSDIR"
+            File "..\artifacts\MicrosoftEdgeWebview2Setup.exe"
+            DetailPrint "Microsoft WebView2 kuruluyor..."
+            ExecWait '"$PLUGINSDIR\MicrosoftEdgeWebview2Setup.exe" /silent /install' $1
+            ${If} $1 != 0
+                MessageBox MB_ICONSTOP "Microsoft WebView2 kurulamadı. İnternet bağlantını kontrol edip tekrar dene." /SD IDOK
+                Abort
+            ${EndIf}
+        ${EndIf}
+    ${EndIf}
     IfFileExists "$PROGRAMFILES32\WinFsp\bin\winfsp-x64.dll" installed
     MessageBox MB_YESNO|MB_ICONQUESTION "Windows diski için WinFsp gerekiyor. Resmi GitHub sürümü indirilip kurulacak. Windows yönetici onayı isteyebilir. Devam edilsin mi?" /SD IDNO IDYES getdriver
     Abort
 getdriver:
     InitPluginsDir
     SetOutPath "$PLUGINSDIR"
-    File "..\artifacts\publish-v2\CuroFS.exe"
+    File "..\artifacts\publish-v3\WebView2Loader.dll"
+    File "..\artifacts\publish-v3\CuroFS.exe"
     DetailPrint "WinFsp indiriliyor ve doğrulanıyor..."
     ExecWait '"$PLUGINSDIR\CuroFS.exe" --install-winfsp' $0
     StrCmp $0 3010 reboot
@@ -57,22 +76,17 @@ failed:
     Abort
 installed:
     SetOutPath "$INSTDIR"
-    File "..\artifacts\publish-v2\CuroFS.exe"
-    File "..\artifacts\publish-v2\curofs-cli.exe"
-    File "..\artifacts\publish-v2\rclone.exe"
-    File "..\artifacts\publish-v2\THIRD-PARTY.txt"
+    File "..\artifacts\publish-v3\WebView2Loader.dll"
+    File "..\artifacts\publish-v3\CuroFS.exe"
+    File "..\artifacts\publish-v3\curofs-cli.exe"
+    File "..\artifacts\publish-v3\rclone.exe"
+    File "..\artifacts\publish-v3\THIRD-PARTY.txt"
     CreateShortcut "$SMPROGRAMS\CuroFS.lnk" "$INSTDIR\CuroFS.exe"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
-    ReadRegStr $0 HKCU "${ARP}" "DisplayName"
-    StrCmp $0 "CuroFS" 0 writeRun
-    ReadRegStr $1 HKCU "${RUN}" "CuroFS"
-    StrCmp $1 "" afterRun
-writeRun:
     WriteRegStr HKCU "${RUN}" "CuroFS" '"$INSTDIR\CuroFS.exe" --startup'
-afterRun:
     WriteRegStr HKCU "${ARP}" "DisplayName" "CuroFS"
     WriteRegStr HKCU "${ARP}" "DisplayIcon" "$INSTDIR\CuroFS.exe"
-    WriteRegStr HKCU "${ARP}" "DisplayVersion" "2.0.0"
+    WriteRegStr HKCU "${ARP}" "DisplayVersion" "3.0.0"
     WriteRegStr HKCU "${ARP}" "Publisher" "CurocX"
     WriteRegStr HKCU "${ARP}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
     IfSilent +2
@@ -84,6 +98,7 @@ Section "Uninstall"
     Delete "$SMPROGRAMS\CuroFS.lnk"
     DeleteRegValue HKCU "${RUN}" "CuroFS"
     DeleteRegKey HKCU "${ARP}"
+    Delete "$INSTDIR\WebView2Loader.dll"
     Delete "$INSTDIR\CuroFS.exe"
     Delete "$INSTDIR\curofs-cli.exe"
     Delete "$INSTDIR\rclone.exe"

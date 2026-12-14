@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod ui;
+mod view;
 use curofs::wide;
 use sha2::{Digest, Sha256};
 use std::ptr::{null, null_mut};
@@ -72,6 +73,10 @@ fn main() {
             }
             return;
         }
+        let _ = windows::Win32::System::Com::CoInitializeEx(
+            None,
+            windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
+        );
         let h = GetModuleHandleW(null());
         let rc = DialogBoxParamW(h, 100usize as _, null_mut(), Some(ui::dialog), 0);
         if rc == -1 {

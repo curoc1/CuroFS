@@ -1,18 +1,28 @@
 # CuroFS
 
-**SSH ile bağlandığın sunucuları Windows Gezgini'nde disk olarak aç.** Her sunucuya bir sürücü harfi ver, aynı bağlantıdaki klasörleri o diskte bir araya getir.
+**Windows veya Linux’taki klasörlerini Dosya Gezgini’nde disk olarak aç.** CuroFS, Windows x64 için Rust ile geliştirilen bir SSH/SFTP istemcisidir.
 
-[**CuroFS v2.0.0 indir · Windows x64**](https://github.com/curoc1/CuroFS/releases/download/v2.0.0/CuroFS-Setup-v2.0.0-x64.exe) · [Sürüm ve SHA-256](https://github.com/curoc1/CuroFS/releases/tag/v2.0.0)
-
-**v1 kullananlar** önce aktarımların bitmesini bekleyip uygulamadan çıkmalı. Aynı Windows hesabındaki kayıtlar v2 ile açılır. Eski .NET dosyalarının kalmaması için v1 kaldırılıp ardından v2 kurulabilir. [v1 sürümü](https://github.com/curoc1/CuroFS/releases/tag/v1.0.0) erişilebilir durumda.
+[**CuroFS v3.0.0 indir · Windows x64**](https://github.com/curoc1/CuroFS/releases/download/v3.0.0/CuroFS-Setup-v3.0.0-x64.exe) · [Sürüm ve SHA-256](https://github.com/curoc1/CuroFS/releases/tag/v3.0.0) · [Tasarım, riskler ve test kapsamı](docs/V3-ANALIZ.md)
 
 ## İlk bağlantı
 
-1. Kurucuyu çalıştır. CuroFS Rust ile yazılmıştır ve .NET gerektirmez. rclone pakete dahildir. WinFsp eksikse onayından sonra resmi kurulum dosyası indirilir ve SHA-256 doğrulanır. Windows yönetici onayı veya yeniden başlatma isteyebilir.
-2. Sunucu adresini, portunu (varsayılan 22) ve kullanıcı adını yaz. Parola gir veya SSH özel anahtar dosyanı seç. Anahtar dosyasını kalıcı bir konumda tut.
-3. **Sunucudan seç** ile dizinleri gez. Çift tıklayarak klasöre gir, **Bu klasörü ekle** ile ekle. Alternatif olarak tam uzak yolu ve isteğe bağlı Windows adını yazıp **Ekle** düğmesini kullan. Klasör seçmezsen hesabın SFTP başlangıç dizini otomatik seçilir.
-4. **Kaydet ve bağla** düğmesine bas. İlk bağlantıda gösterilen SSH parmak izini güvendiğin bir kanaldan doğrula. Değişen anahtarlar reddedilir.
-5. **Diski aç** ile dosyalarını görüntüle. Başka bir VPS için **Yeni sunucu** düğmesini kullan.
+1. Kurucuyu çalıştır. Güncelliyorsan önce dosyaların aktarılmasını bekle ve açık CuroFS’te **Çıkış**’ı seç. Eski kayıtlar aynı Windows hesabında kalır.
+2. Sunucu adresi, kullanıcı adı ve SSH parolasını gir. Örneğin `ada@sunucu:2027` yapıştırırsan kullanıcı ve port otomatik doldurulur. `ssh -p 2027 ada@sunucu` biçimi de tanınır. Yapıştırılan komut çalıştırılmaz. Adrese parola yazma.
+3. **Diski bağla**’ya bas. İlk kullanımda sunucunun SHA-256 parmak izini yöneticinden veya kendi sunucu panelinden doğrula. Eşleşmiyorsa onaylama.
+4. **Dosyaları aç** ile diske git. Klasör seçmediysen hesabının SFTP başlangıç klasörü **Ev** olarak görünür. CuroFS boş bir sürücü harfi seçer.
+
+**Ön koşul** — Uzak bilgisayarda erişilebilir SSH ve SFTP gerekir. CuroFS port belirtilmediyse 22’yi kullanır. Farklı bir port varsa adresle birlikte paylaşılmalı veya **Klasörler ve diğer seçenekler** bölümünde girilmeli. Uzak sisteme CuroFS, sürücü veya ek servis kurmak gerekmez. SSH kurulumu için [Windows](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse) ve [Ubuntu](https://ubuntu.com/server/docs/how-to/security/openssh-server/) belgelerine bak.
+
+## Günlük kullanım
+
+- **Pencereyi kapat** — Diskler açık kalır. Uygulamayı Başlat’tan veya sistem tepsisinden tekrar açabilirsin.
+- **Ayır** — Disk çıkar. Uygulamayı tekrar açsan veya bilgisayarı yeniden başlatsan da kendiliğinden bağlanmaz. **Bağla** ile geri getirebilirsin.
+- **Çıkış** — Bağlı diskler güvenle ayrılır. Uygulama yeniden açıldığında veya Windows’ta oturum açtığında bu diskler geri gelir. V1 ve v2’de otomatik bağlantısı kapalı kayıtlar ayrılmış olarak gelir.
+- **Düzenle** — Önce diski ayır. Parola değişmediyse alanı boş bırak. Sunucu, port, kullanıcı veya giriş yöntemi değişirse kimlik bilgisini yeniden gir.
+- **Birden çok klasör** — İlk bağlantıda veya düzenlerken **Klasörler ve diğer seçenekler → Sunucudan seç** ile dizine girip **Bu klasörü ekle**’ye bas. Her klasör için tekrarla. **Yol yaz** ile `/srv/web` ya da `C:\Veri` gibi bir yol girebilirsin.
+- **Aynı sunucuda ikinci disk** — Kartın altındaki **Klasörler ve yeni disk → Aynı sunucudan disk ekle**’yi seç. Yeni kayıt ilk kaydın o andaki giriş bilgilerini kullanır. Daha sonra değişen parolayı her kayıtta ayrı güncelle.
+- **Başka sunucu** — **Disk ekle**’yi seç. Parola yerine SSH anahtarı kullanacaksan dosyayı kalıcı konumundan seç.
+- **Kaydı kaldır** — Ayrılmış diskin bu hesaptaki bağlantı kaydını kaldırır. Uzak dosyalara dokunmaz.
 
 | Sunucu | Uzak yol | Windows |
 | --- | --- | --- |
@@ -22,14 +32,14 @@
 
 Klasör sayısı için uygulamada sabit bir kota yok. Eşzamanlı disk sayısını boş sürücü harfleri, çok uzun eşleme listelerini de Windows ve rclone sınırları belirler. Aynı disk içindeki klasörlerin Windows adları farklı olmalıdır.
 
-## Günlük kullanım
+## Kurulum ve veri güvenliği
 
-- Kurulum Başlat menüsüne **CuroFS** ekler. **Windows ile başlat** oturum açıldığında uygulamayı tepside çalıştırır. **Açılışta bağla** her sunucunun kendi ayarıdır.
-- Pencereyi kapatınca diskler bağlı kalır. Çıkmak için tepsi menüsünden **Çıkış** seç. Bir bağlantıyı düzenlemek için önce **Bağlantıyı kes** düğmesine bas. Kayıtlı parolayı değiştirmeyeceksen alanı boş bırak.
-- Yazma açıksa değişiklikler sunucuya aktarılır. Windows'tan sildiğin dosya sunucudan da silinebilir. Yalnızca görüntülemek için **Salt okunur** seç. Aktarım bitmeden bilgisayarı kapatma.
+- Kurulum Başlat kısayolu ve oturum açılış kaydı oluşturur. WebView2 eksikse Microsoft yükleyicisi çalışır. WinFsp eksikse onayla indirilir ve SHA-256 kontrol edilir. İnternet, Windows yönetici onayı veya yeniden başlatma gerekebilir. Kurucu kod imzası taşımıyor.
+- Ağ kesildiğinde dosyalar hemen erişilebilir olmayabilir. Aktarım sürerken bilgisayarı kapatma. Çevrimdışı bir diskte dosya değiştirmeden önce bağlantının geri gelmesini bekle.
+- Yazma açıksa değişiklikler sunucuya aktarılır. Windows'tan sildiğin dosya sunucudan da silinebilir. Yalnızca görüntülemek için **Salt okunur bağla** seç. Aktarım bitmeden bilgisayarı kapatma.
 - Parolalar ve varsa anahtar parolaları Windows DPAPI ile kullanıcı hesabına bağlı olarak saklanır. Sunucu adresi, kullanıcı adı, klasörler ve anahtar yolu profil dosyasında okunabilir. Özel anahtar dosyasının kendisi kopyalanmaz. rclone alt sürecine kimlik bilgileri ortam değişkenleriyle iletilir. Aynı kullanıcı yetkisiyle çalışan yazılımlar bu bilgilere erişebilir.
-- Ayarlar ve yerel yazma önbelleği `%LOCALAPPDATA%\CuroFS` altında tutulur. Kaldırıcı bu dizini ve ortak WinFsp kurulumunu korur. Kayıt silmek için uygulamadaki **Sunucuyu kaldır** düğmesini kullan.
-- Windows x64 için hazırlanmıştır. SSH hesabında SFTP açık olmalı. Bazı şifreli OpenSSH anahtar biçimleri rclone tarafından desteklenmeyebilir. Kurucu kod imzası taşımıyor.
+- Ayarlar ve yerel yazma önbelleği `%LOCALAPPDATA%\CuroFS` altında tutulur. Kaldırıcı bu dizini ve ortak WinFsp kurulumunu korur. Kayıt silmek için uygulamadaki **Kaydı kaldır** düğmesini kullan.
+- Windows x64 için hazırlanmıştır. SSH hesabında SFTP açık olmalı. Bazı şifreli OpenSSH anahtar biçimleri rclone tarafından desteklenmeyebilir.
 
 ## Geliştirme
 
@@ -41,14 +51,14 @@ cargo test --release --locked
 ./setup/build.ps1 -MakeNSIS "C:\Program Files (x86)\NSIS\makensis.exe"
 ```
 
-Kurucu `artifacts\CuroFS-Setup-v2.0.0-x64.exe` olarak üretilir. Paket rclone ve üçüncü taraf lisans bildirimlerini içerir. CLI komutları `curofs-cli.exe doctor`, `curofs-cli.exe version` ve `curofs-cli.exe status` şeklindedir.
+Kurucu `artifacts\CuroFS-Setup-v3.0.0-x64.exe` olarak üretilir. Paket rclone ve üçüncü taraf lisans bildirimlerini içerir. CLI komutları `curofs-cli.exe doctor`, `curofs-cli.exe version` ve `curofs-cli.exe status` şeklindedir.
 
 ### İsteğe bağlı entegrasyon testleri
 
 Gerçek disk testi için WinFsp, OpenSSH istemcisi, iki boş sürücü harfi ve paket içindeki rclone gerekir. Test geçici dizinlerde iki yerel SFTP sunucusu başlatır. Parola, Ed25519, anahtar değişikliği, eşzamanlı okuma-yazma, salt okunur erişim ve güvenli bağlantı kesme sınanır.
 
 ```powershell
-$env:CUROFS_TEST_RCLONE = (Resolve-Path .\artifacts\publish-v2\rclone.exe).Path
+$env:CUROFS_TEST_RCLONE = (Resolve-Path .\artifacts\publish-v3\rclone.exe).Path
 cargo test --release --locked --test windows real_drives -- --ignored
 ```
 
