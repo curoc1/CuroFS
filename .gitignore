@@ -1,0 +1,17 @@
+**/bin/
+**/obj/
+.vs/
+artifacts/
+*.user
+*.pfx
+*.env
+*.key
+*.pem
+*.log
+*.pub
+*.msi
+*.exe
+*.zip
+*.dll
+*.pdb
+*.local.json
