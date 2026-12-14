@@ -1,9 +1,0 @@
-<Solution>
-  <Folder Name="/src/">
-    <Project Path="src/CuroFS.App/CuroFS.App.csproj" />
-    <Project Path="src/CuroFS.Core/CuroFS.Core.csproj" />
-    <Project Path="src/CuroFS.Cli/CuroFS.Cli.csproj" />
-    <Project Path="src/CuroFS.Agent/CuroFS.Agent.csproj" />
-  </Folder>
-  <Folder Name="/tests/"><Project Path="tests/CuroFS.Tests/CuroFS.Tests.csproj" /></Folder>
-</Solution>

@@ -1,0 +1,266 @@
+use anyhow::{Result, ensure};
+use curofs::{
+    mount::{Mount, command, idle, upstreams},
+    profiles::*,
+    ssh::visit,
+};
+use serde_json::json;
+use std::{
+    fs,
+    net::{Ipv4Addr, TcpListener},
+    os::windows::process::CommandExt,
+    path::{Path, PathBuf},
+    process::{Child, Command},
+    thread,
+    time::Duration,
+};
+use uuid::Uuid;
+
+struct Temp(PathBuf);
+impl Temp {
+    fn new() -> Self {
+        let p = std::env::temp_dir().join(format!("CuroFS-rust-{}", Uuid::new_v4()));
+        fs::create_dir(&p).unwrap();
+        Self(p)
+    }
+}
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+fn example() -> Profile {
+    Profile {
+        name: "Test".into(),
+        host: "127.0.0.1".into(),
+        username: "demo".into(),
+        protected_secret: protect(&Uuid::new_v4().to_string()).unwrap(),
+        folders: vec![
+            Folder {
+                alias: "Bir".into(),
+                path: "/one".into(),
+            },
+            Folder {
+                alias: "İki dizin".into(),
+                path: "/two words".into(),
+            },
+        ],
+        ..Profile::default()
+    }
+}
+#[test]
+fn multiple_mappings() {
+    let mut p = example();
+    assert_eq!(
+        upstreams(&p),
+        r#""Bir=source:/one" "İki dizin=source:/two words""#
+    );
+    for i in 0..1000 {
+        p.folders.push(Folder {
+            alias: format!("f{i}"),
+            path: format!("/p{i}"),
+        })
+    }
+    p.validate(true).unwrap();
+}
+#[test]
+fn invalid_paths() {
+    for (alias, path) in [
+        ("NUL", "/ok"),
+        ("a=b", "/ok"),
+        ("x", "../a"),
+        ("x", "/a/../b"),
+        ("Bir", "/b"),
+        ("x", "/path\" extra=y"),
+    ] {
+        let mut p = example();
+        p.folders.push(Folder {
+            alias: alias.into(),
+            path: path.into(),
+        });
+        assert!(p.validate(true).is_err());
+    }
+}
+#[test]
+fn dpapi_round_trip() {
+    let tmp = Temp::new();
+    let p = example();
+    save(&tmp.0, &[p.clone()]).unwrap();
+    let list = load(&tmp.0).unwrap();
+    assert!(p.secret().unwrap().as_str() == list[0].secret().unwrap().as_str());
+    assert!(
+        !fs::read_to_string(tmp.0.join("servers.json"))
+            .unwrap()
+            .contains(p.secret().unwrap().as_str())
+    );
+    assert!(save(&tmp.0, &[p.clone(), p]).is_err());
+    assert_eq!(load(&tmp.0).unwrap().len(), 1);
+}
+#[test]
+fn refuses_bad_secret() {
+    let mut p = example();
+    p.protected_secret = "YQ==".into();
+    assert!(p.secret().is_err());
+}
+#[test]
+fn protects_pending_writes() {
+    let mut stats =
+        json!({"inUse":1,"diskCache":{"uploadsQueued":0,"uploadsInProgress":0,"erroredFiles":0}});
+    assert!(idle(&json!({}), &stats));
+    assert!(!idle(&json!({"transferring":[{}]}), &stats));
+    for key in ["uploadsQueued", "uploadsInProgress", "erroredFiles"] {
+        stats["diskCache"][key] = json!(1);
+        assert!(!idle(&json!({}), &stats));
+        stats["diskCache"][key] = json!(0);
+    }
+    assert!(!idle(&json!({}), &json!({})));
+}
+#[test]
+fn no_host_injection() {
+    for s in ["a\nb", "server;", "-x --config", "a,b", "", "host/dir"] {
+        let mut p = example();
+        p.host = s.to_string();
+        assert!(p.validate(false).is_err());
+    }
+}
+#[test]
+#[ignore = "requires a synthetic v1 DPAPI record"]
+fn read_v1() -> Result<()> {
+    let path = PathBuf::from(std::env::var("CUROFS_V1_FIXTURE")?);
+    let list = load(&path)?;
+    ensure!(
+        list.len() == 1
+            && list[0].secret()?.as_str() == "CuroFS test Ş"
+            && list[0].folders.len() == 2
+    );
+    let tmp = Temp::new();
+    save(&tmp.0, &list)?;
+    ensure!(load(&tmp.0)?[0].protected_secret == list[0].protected_secret);
+    Ok(())
+}
+struct Server(Child);
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+fn server(exe: &Path, root: &Path, letter: char, key: bool) -> Result<(Server, Profile)> {
+    let data = root.join("data");
+    for dir in ["one", "two words"] {
+        fs::create_dir_all(data.join(dir))?;
+    }
+    fs::write(data.join("one/read.txt"), letter.to_string())?;
+    let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?
+        .local_addr()?
+        .port();
+    let mut p = Profile {
+        letter,
+        port,
+        ..example()
+    };
+    let authorized = root.join("keys");
+    let secret = p.secret()?;
+    if key {
+        let key = root.join("ed25519");
+        ensure!(
+            Command::new("ssh-keygen.exe")
+                .creation_flags(0x08000000)
+                .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+                .arg(&key)
+                .status()?
+                .success()
+        );
+        fs::copy(key.with_extension("pub"), &authorized)?;
+        p.key_file = key.to_string_lossy().to_string();
+        p.protected_secret.clear();
+    } else {
+        fs::write(&authorized, "")?;
+    }
+    let proc = command(exe)
+        .args(["serve", "sftp"])
+        .arg(data)
+        .args([
+            "--addr",
+            &format!("127.0.0.1:{port}"),
+            "--user",
+            &p.username,
+            "--cache-dir",
+        ])
+        .arg(root)
+        .arg("--authorized-keys")
+        .arg(authorized)
+        .env("RCLONE_PASS", secret.as_str())
+        .spawn()?;
+    Ok((Server(proc), p))
+}
+#[test]
+#[ignore = "requires WinFsp and rclone"]
+fn real_drives() -> Result<()> {
+    let exe = PathBuf::from(std::env::var("CUROFS_TEST_RCLONE")?);
+    let letters: Vec<_> = "YXWVUTSRQPONMLKJ"
+        .chars()
+        .filter(|l| !occupied(*l))
+        .take(2)
+        .collect();
+    ensure!(letters.len() == 2);
+    let one = Temp::new();
+    let two = Temp::new();
+    let (_sa, mut pa) = server(&exe, &one.0, letters[0], false)?;
+    let (_sb, mut pb) = server(&exe, &two.0, letters[1], true)?;
+    thread::sleep(Duration::from_secs(3));
+    ensure!(visit(&mut pa, None, |_| false).is_err());
+    for p in [&mut pa, &mut pb] {
+        let mut home = p.clone();
+        home.folders.clear();
+        visit(&mut home, None, |f| f.starts_with("SHA256:"))?;
+        ensure!(home.folders[0].path == "/");
+        visit(p, None, |_| true)?;
+        let dirs = visit(p, Some("/".into()), |_| false)?.unwrap();
+        ensure!(dirs.children.contains(&"two words".to_string()));
+        let mut changed = p.clone();
+        changed.host_key = "bad".into();
+        ensure!(visit(&mut changed, None, |_| true).is_err());
+    }
+    let mut bad = pa.clone();
+    bad.protected_secret = protect("wrong")?;
+    ensure!(visit(&mut bad, None, |_| true).is_err());
+    save(&one.0, &[pa, pb])?;
+    let profiles = load(&one.0)?;
+    let mut mounts = Vec::new();
+    let result = (|| -> Result<()> {
+        for p in &profiles {
+            mounts.push(Mount::start(p, &exe, &one.0)?);
+        }
+        ensure!(mounts.iter_mut().all(|m| m.running() && occupied(m.letter)));
+        for p in &profiles {
+            let l = p.letter;
+            ensure!(fs::read_to_string(format!(r"{l}:\Bir\read.txt"))? == l.to_string());
+            fs::write(format!(r"{l}:\İki dizin\write.txt"), format!("Windows {l}"))?;
+        }
+        for (p, dir) in profiles.iter().zip([&one.0, &two.0]) {
+            let file = dir.join("data/two words/write.txt");
+            for _ in 0..80 {
+                if file.is_file() {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(150));
+            }
+            ensure!(fs::read_to_string(file)? == format!("Windows {}", p.letter));
+        }
+        Ok(())
+    })();
+    thread::sleep(Duration::from_secs(2));
+    for m in &mut mounts {
+        m.stop()?;
+        ensure!(!occupied(m.letter));
+    }
+    result?;
+    let mut ro = profiles[0].clone();
+    ro.read_only = true;
+    let mut m = Mount::start(&ro, &exe, &one.0)?;
+    let blocked = fs::write(format!(r"{}:\Bir\blocked.txt", ro.letter), "denied").is_err();
+    m.stop()?;
+    ensure!(blocked && !one.0.join("data/one/blocked.txt").exists());
+    Ok(())
+}

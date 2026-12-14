@@ -1,29 +1,33 @@
-param([string]$MakeNSIS = "makensis.exe")
+param([string]$MakeNSIS="makensis.exe")
 $ErrorActionPreference="Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
-$base=(Get-Location).Path
-$out=Join-Path $base 'artifacts\publish'
+$out=Join-Path $PWD 'artifacts\publish-v2'
 New-Item -ItemType Directory -Force $out | Out-Null
-$zip=Join-Path $base 'artifacts\rclone.zip'
+cargo build --release --locked
+if($LASTEXITCODE){throw 'Cargo build failed'}
+$meta=cargo metadata --format-version 1 --locked --filter-platform x86_64-pc-windows-gnu | ConvertFrom-Json
+if($LASTEXITCODE){throw 'cargo metadata failed'}
+$release=Join-Path $meta.target_directory 'release'
+foreach($exe in @('CuroFS.exe','curofs-cli.exe')){
+ Copy-Item -LiteralPath (Join-Path $release $exe) -Destination $out
+}
+$zip=Join-Path $PWD 'artifacts\rclone.zip'
 if(!(Test-Path $zip)){
-    Invoke-WebRequest 'https://downloads.rclone.org/v1.74.3/rclone-v1.74.3-windows-amd64.zip' -OutFile $zip
+ Invoke-WebRequest 'https://downloads.rclone.org/v1.74.3/rclone-v1.74.3-windows-amd64.zip' -OutFile $zip
 }
 if((Get-FileHash $zip).Hash -ne 'ECB0ED9006E0D1A693757007716A11DAB6C2CDE6DAC3F2FD87DA962EAA73D11D'){throw 'rclone SHA256'}
-foreach($project in @('Cli','Agent','App')){
-    dotnet publish "src\CuroFS.$project" -r win-x64 -c Release --self-contained true -p:DebugType=None -p:DebugSymbols=false -o $out
-    if($LASTEXITCODE){throw 'Publish failed'}
-}
 Expand-Archive -LiteralPath $zip -DestinationPath artifacts\rclone -Force
 Copy-Item -LiteralPath 'artifacts\rclone\rclone-v1.74.3-windows-amd64\rclone.exe' -Destination $out
-Copy-Item -LiteralPath 'docs\licenses' -Destination $out -Recurse -Force
-$items=Get-ChildItem -LiteralPath $out -Recurse
-$lines=foreach($item in $items | Sort-Object FullName -Descending){
-    $rel=$item.FullName.Substring($out.Length+1)
-    if($item.PSIsContainer){'RMDir "$INSTDIR\'+$rel+'"'}else{'Delete "$INSTDIR\'+$rel+'"'}
+$licenses=foreach($pkg in $meta.packages | Where-Object source -Like 'registry*'){
+ "=== $($pkg.name) $($pkg.version) | $($pkg.license) ==="
+ "https://crates.io/crates/$($pkg.name)/$($pkg.version)"
+ foreach($file in Get-ChildItem (Split-Path $pkg.manifest_path) -File | Where-Object Name -Match '^(LICEN[SC]E|NOTICE|COPYING)(\.|-|$)'){
+  Get-Content -LiteralPath $file.FullName -Raw -Encoding utf8
+ }
 }
-$lines | Set-Content artifacts\remove.nsh -Encoding utf8BOM
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /out:artifacts\WinFspInstall.exe setup\WinFspInstall.cs
-if($LASTEXITCODE){throw 'Prerequisite helper build failed'}
+(@(Get-Content docs\licenses\rclone.txt -Raw) + $licenses) | Set-Content "$out\THIRD-PARTY.txt" -Encoding utf8
+& "$out\curofs-cli.exe" version
+if($LASTEXITCODE){throw 'CLI smoke test failed'}
 & $MakeNSIS /INPUTCHARSET UTF8 /V2 setup\CuroFS.nsi
 if($LASTEXITCODE){throw 'NSIS failed'}
-Get-FileHash artifacts\CuroFS-Setup-v1.0.0-x64.exe | Format-List
+Get-FileHash artifacts\CuroFS-Setup-v2.0.0-x64.exe | Format-List

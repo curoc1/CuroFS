@@ -2,16 +2,16 @@ Unicode true
 !include "x64.nsh"
 !include "LogicLib.nsh"
 Name "CuroFS"
-OutFile "..\artifacts\CuroFS-Setup-v1.0.0-x64.exe"
+OutFile "..\artifacts\CuroFS-Setup-v2.0.0-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\CuroFS"
 RequestExecutionLevel user
 Icon "CuroFS.ico"
 UninstallIcon "CuroFS.ico"
-VIProductVersion "1.0.0.0"
+VIProductVersion "2.0.0.0"
 VIAddVersionKey "ProductName" "CuroFS"
 VIAddVersionKey "FileDescription" "CuroFS Kurulum"
 VIAddVersionKey "LegalCopyright" "CurocX"
-VIAddVersionKey "FileVersion" "1.0.0"
+VIAddVersionKey "FileVersion" "2.0.0"
 SetCompressor /SOLID zlib
 
 AutoCloseWindow true
@@ -43,9 +43,9 @@ Section
 getdriver:
     InitPluginsDir
     SetOutPath "$PLUGINSDIR"
-    File "..\artifacts\WinFspInstall.exe"
+    File "..\artifacts\publish-v2\CuroFS.exe"
     DetailPrint "WinFsp indiriliyor ve doğrulanıyor..."
-    ExecWait '"$PLUGINSDIR\WinFspInstall.exe"' $0
+    ExecWait '"$PLUGINSDIR\CuroFS.exe" --install-winfsp' $0
     StrCmp $0 3010 reboot
     StrCmp $0 0 0 failed
     IfFileExists "$PROGRAMFILES32\WinFsp\bin\winfsp-x64.dll" installed failed
@@ -57,19 +57,26 @@ failed:
     Abort
 installed:
     SetOutPath "$INSTDIR"
-    File /r "..\artifacts\publish\*.*"
-    CreateShortcut "$SMPROGRAMS\CuroFS.lnk" "$INSTDIR\CuroFS.App.exe"
+    File "..\artifacts\publish-v2\CuroFS.exe"
+    File "..\artifacts\publish-v2\curofs-cli.exe"
+    File "..\artifacts\publish-v2\rclone.exe"
+    File "..\artifacts\publish-v2\THIRD-PARTY.txt"
+    CreateShortcut "$SMPROGRAMS\CuroFS.lnk" "$INSTDIR\CuroFS.exe"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     ReadRegStr $0 HKCU "${ARP}" "DisplayName"
-    StrCmp $0 "CuroFS" +2
-    WriteRegStr HKCU "${RUN}" "CuroFS" '"$INSTDIR\CuroFS.App.exe" --startup'
+    StrCmp $0 "CuroFS" 0 writeRun
+    ReadRegStr $1 HKCU "${RUN}" "CuroFS"
+    StrCmp $1 "" afterRun
+writeRun:
+    WriteRegStr HKCU "${RUN}" "CuroFS" '"$INSTDIR\CuroFS.exe" --startup'
+afterRun:
     WriteRegStr HKCU "${ARP}" "DisplayName" "CuroFS"
-    WriteRegStr HKCU "${ARP}" "DisplayIcon" "$INSTDIR\CuroFS.App.exe"
-    WriteRegStr HKCU "${ARP}" "DisplayVersion" "1.0.0"
+    WriteRegStr HKCU "${ARP}" "DisplayIcon" "$INSTDIR\CuroFS.exe"
+    WriteRegStr HKCU "${ARP}" "DisplayVersion" "2.0.0"
     WriteRegStr HKCU "${ARP}" "Publisher" "CurocX"
     WriteRegStr HKCU "${ARP}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
     IfSilent +2
-    Exec '"$INSTDIR\CuroFS.App.exe"'
+    Exec '"$INSTDIR\CuroFS.exe"'
 SectionEnd
 
 Section "Uninstall"
@@ -77,7 +84,10 @@ Section "Uninstall"
     Delete "$SMPROGRAMS\CuroFS.lnk"
     DeleteRegValue HKCU "${RUN}" "CuroFS"
     DeleteRegKey HKCU "${ARP}"
-    !include "..\artifacts\remove.nsh"
+    Delete "$INSTDIR\CuroFS.exe"
+    Delete "$INSTDIR\curofs-cli.exe"
+    Delete "$INSTDIR\rclone.exe"
+    Delete "$INSTDIR\THIRD-PARTY.txt"
     Delete "$INSTDIR\Uninstall.exe"
     RMDir "$INSTDIR"
 SectionEnd

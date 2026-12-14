@@ -1,0 +1,249 @@
+use anyhow::{Context, Result, bail, ensure};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashSet,
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    ptr::{null, null_mut},
+};
+use uuid::Uuid;
+use windows_sys::Win32::{
+    Foundation::LocalFree, Security::Cryptography::*, Storage::FileSystem::GetLogicalDrives,
+};
+use zeroize::{Zeroize, Zeroizing};
+
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase")]
+pub struct Folder {
+    pub alias: String,
+    pub path: String,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Profile {
+    pub id: Uuid,
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub key_file: String,
+    pub protected_secret: String,
+    pub host_key: String,
+    pub algorithm: String,
+    pub letter: char,
+    pub auto_mount: bool,
+    pub read_only: bool,
+    pub folders: Vec<Folder>,
+}
+impl Default for Profile {
+    fn default() -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            name: String::new(),
+            host: String::new(),
+            port: 22,
+            username: String::new(),
+            key_file: String::new(),
+            protected_secret: String::new(),
+            host_key: String::new(),
+            algorithm: String::new(),
+            letter: 'V',
+            auto_mount: true,
+            read_only: false,
+            folders: vec![],
+        }
+    }
+}
+fn dpapi(input: &[u8], encrypt: bool) -> Result<Zeroizing<Vec<u8>>> {
+    if input.is_empty() {
+        return Ok(Zeroizing::new(vec![]));
+    }
+    let blob = CRYPT_INTEGER_BLOB {
+        cbData: input.len().try_into()?,
+        pbData: input.as_ptr().cast_mut(),
+    };
+    let mut out = CRYPT_INTEGER_BLOB::default();
+    // The DPAPI output buffer is owned by LocalAlloc, independent of the borrowed input.
+    unsafe {
+        let ok = if encrypt {
+            CryptProtectData(
+                &blob,
+                null(),
+                null(),
+                null(),
+                null(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut out,
+            )
+        } else {
+            CryptUnprotectData(
+                &blob,
+                null_mut(),
+                null(),
+                null(),
+                null(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut out,
+            )
+        };
+        ensure!(
+            ok != 0 && !out.pbData.is_null(),
+            "Bu Windows hesabı kayıtlı parolayı açamadı. Parolayı yeniden gir."
+        );
+        let data = std::slice::from_raw_parts_mut(out.pbData, out.cbData as usize);
+        let value = Zeroizing::new(data.to_vec());
+        data.zeroize();
+        LocalFree(out.pbData.cast());
+        Ok(value)
+    }
+}
+pub fn protect(secret: &str) -> Result<String> {
+    Ok(STANDARD.encode(dpapi(secret.as_bytes(), true)?.as_slice()))
+}
+pub fn root() -> PathBuf {
+    PathBuf::from(std::env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA")).join("CuroFS")
+}
+pub fn occupied(c: char) -> bool {
+    !c.is_ascii_uppercase() || (unsafe { GetLogicalDrives() } & (1 << (c as u8 - b'A')) != 0)
+}
+pub fn valid_name(s: &str) -> bool {
+    !s.is_empty()
+        && s.trim_matches([' ', '.']) == s
+        && !s
+            .chars()
+            .any(|c| c.is_control() || r#"<>:"/\|?*="#.contains(c))
+        && !matches!(
+            s.split('.')
+                .next()
+                .unwrap_or("")
+                .to_ascii_uppercase()
+                .as_str(),
+            "CON"
+                | "PRN"
+                | "AUX"
+                | "NUL"
+                | "COM1"
+                | "COM2"
+                | "COM3"
+                | "COM4"
+                | "COM5"
+                | "COM6"
+                | "COM7"
+                | "COM8"
+                | "COM9"
+                | "LPT1"
+                | "LPT2"
+                | "LPT3"
+                | "LPT4"
+                | "LPT5"
+                | "LPT6"
+                | "LPT7"
+                | "LPT8"
+                | "LPT9"
+        )
+}
+impl Folder {
+    pub fn validate(&self) -> Result<()> {
+        ensure!(valid_name(&self.alias), "Windows klasör adı geçersiz.");
+        ensure!(
+            self.path.starts_with('/')
+                && !self
+                    .path
+                    .chars()
+                    .any(|c| c.is_control() || c == '"' || c == '\\')
+                && !self.path.split('/').any(|s| matches!(s, "." | "..")),
+            "Uzak yol / ile başlamalı ve tam dizin yolu olmalı."
+        );
+        Ok(())
+    }
+}
+impl Profile {
+    pub fn secret(&self) -> Result<Zeroizing<String>> {
+        let bytes = dpapi(&STANDARD.decode(&self.protected_secret)?, false)?;
+        Ok(Zeroizing::new(std::str::from_utf8(&bytes)?.to_owned()))
+    }
+    pub fn validate(&self, folders: bool) -> Result<()> {
+        let host = self.host.as_str();
+        let valid = host.parse::<std::net::IpAddr>().is_ok()
+            || (!host.is_empty()
+                && host.len() <= 253
+                && host.trim_end_matches('.').split('.').all(|label| {
+                    !label.is_empty()
+                        && label.len() <= 63
+                        && label
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+                }));
+        ensure!(
+            valid
+                && self.port > 0
+                && !self.username.trim().is_empty()
+                && !self.username.chars().any(char::is_control),
+            "Sunucu adresi, port ve kullanıcıyı kontrol et."
+        );
+        ensure!(
+            !self.protected_secret.is_empty() || !self.key_file.is_empty(),
+            "Parola gir veya SSH özel anahtarı seç."
+        );
+        if !self.key_file.is_empty() {
+            let key = Path::new(&self.key_file);
+            ensure!(
+                key.is_absolute() && key.is_file(),
+                "SSH özel anahtarı bulunamadı."
+            )
+        }
+        if folders {
+            ensure!(
+                self.letter.is_ascii_uppercase()
+                    && valid_name(&self.name)
+                    && self.name.chars().count() <= 32,
+                "Disk adını ve harfini kontrol et."
+            );
+            ensure!(!self.folders.is_empty(), "Klasör ekle.");
+            let mut names = HashSet::new();
+            for f in &self.folders {
+                f.validate()?;
+                ensure!(
+                    names.insert(f.alias.to_lowercase()),
+                    "Klasör adları farklı olmalı."
+                )
+            }
+        }
+        Ok(())
+    }
+}
+pub fn load(dir: &Path) -> Result<Vec<Profile>> {
+    let data = match fs::read(dir.join("servers.json")) {
+        Ok(x) => x,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) => return Err(e.into()),
+    };
+    let profiles: Vec<Profile> =
+        serde_json::from_slice(data.strip_prefix(&[239, 187, 191]).unwrap_or(&data))
+            .context("Kayıtlar okunamadı. Dosya değiştirilmedi.")?;
+    unique(&profiles)?;
+    Ok(profiles)
+}
+fn unique(profiles: &[Profile]) -> Result<()> {
+    let (mut ids, mut letters) = (HashSet::new(), HashSet::new());
+    for p in profiles {
+        if !ids.insert(p.id) || !letters.insert(p.letter) || !p.letter.is_ascii_uppercase() {
+            bail!("Sunucu kimliği veya sürücü harfi çakışıyor.")
+        }
+    }
+    Ok(())
+}
+pub fn save(dir: &Path, profiles: &[Profile]) -> Result<()> {
+    unique(profiles)?;
+    fs::create_dir_all(dir)?;
+    let file = dir.join("servers.json");
+    let temp = dir.join(format!("{}.tmp", Uuid::new_v4()));
+    let mut w = fs::File::create_new(&temp)?;
+    w.write_all(&serde_json::to_vec_pretty(profiles)?)?;
+    w.sync_all()?;
+    drop(w);
+    fs::rename(temp, file).context("Bağlantı kaydedilemedi.")?;
+    Ok(())
+}
