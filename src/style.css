@@ -76,3 +76,46 @@ dialog h3{font-size:16px}
 [hidden]{display:none!important}
 @media(max-height:585px){main,aside{padding-block:18px}.hero p{font-size:14px}.art{max-height:27vh}label,#method{margin-top:9px}details{margin:10px 0}#intro{margin-bottom:6px}}
 @media(max-width:730px){body{display:flex;flex-direction:column}aside{flex:none;padding:10px 20px;align-items:center;flex-direction:row}.brand{font-size:19px}.hero{display:none}footer{gap:20px}main{flex:1;padding:20px}h1{font-size:25px}}
+#steps{display:flex;list-style:none;padding:0;gap:8px;margin:0 0 18px;font-size:13px;font-weight:600;color:#5a6882}
+#steps li{border-top:3px solid #dfe5f3;flex:1;padding-top:7px;white-space:nowrap}
+#steps [aria-current]{color:var(--blue);border-color:var(--blue)}
+#steps li.done{border-color:#19a699}
+#heading{font-size:26px}
+.wide{width:100%}
+.choices{margin:14px 0}
+.choices label:first-child{flex:1}
+.choices label:last-child{flex:1.55}
+.optional{font-weight:400;color:var(--gray);font-size:12px}
+#choose .between{margin-top:13px}
+#choose .between label{margin:0}
+#picker{border-radius:11px;padding:10px;margin:6px 0}
+#jump{display:flex;align-items:center;flex-wrap:nowrap;gap:5px;margin:0 0 8px}
+#jump input{flex:1;margin:0;padding:8px;font-size:14px}
+#add{background:#edf3ff;color:#1b43bd;border-color:#dbe5ff}
+#dirs{max-height:clamp(112px,20vh,260px);display:block;margin:7px 0 0}
+.directory{display:flex;border-top:1px solid #edf0f7;align-items:center;gap:4px;padding-block:2px}
+.directory button:first-child{flex:1;min-width:0;overflow-wrap:anywhere;padding:7px}
+.directory button:last-child{padding:5px 12px;color:#234abd;font-size:16px}
+.directory .selected{background:#dcf6ef;color:#006047!important}
+#list{max-height:200px;overflow:auto}
+.mapping{grid-template-columns:1fr 1.3fr auto;padding:6px 0}
+.mapping input{min-width:0;width:100%}
+.actions{display:flex;align-items:stretch;gap:9px;margin-top:12px}
+.actions .primary{flex:1}
+.actions button{min-height:44px}
+#needed{color:#69450b}
+#receipt h3{margin:0 0 8px}
+#receipt .route{padding:10px 0;border-top:1px solid #e6eaf2}
+#receipt .route b{display:block;color:#1c43bc}
+#access{border-left:3px solid #cf7d26;padding:9px 13px;background:#fff5e8;color:#744303}
+#access.readonly{border-color:#168167;background:#e8f8f3;color:#0a6653}
+body[data-page="2"] main{padding-block:18px;padding-inline:clamp(18px,3vw,80px)}
+body[data-page="2"] .content{max-width:620px}
+body[data-page="2"] #steps{margin-bottom:9px}
+@media(max-height:700px){body[data-page="2"] #dirs{max-height:100px}#choose .between,.choices,.check{margin:6px 0}#picker{padding:7px}#steps{margin-bottom:10px}}
+@media(max-width:520px){#steps{font-size:11px}.actions button{padding-inline:7px}.mapping{grid-template-columns:1fr auto}.mapping label:nth-child(2){grid-column:1}.mapping button{grid-column:2;grid-row:1/3}}
+#choose .actions{position:sticky;bottom:-1px;padding:9px 0;background:#fcfdff;border-top:1px solid #e1e7f2;z-index:2}
+#choose{scroll-margin-bottom:70px}
+main{scroll-padding-bottom:72px}
+#choose .mapping button{padding-inline:7px}
+@media(max-height:700px){#choose .actions{margin-top:5px;padding-block:6px}#choose .actions button{min-height:40px}}

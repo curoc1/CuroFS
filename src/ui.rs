@@ -81,6 +81,8 @@ struct App {
     view: Option<View>,
     list: Vec<Profile>,
     draft: Option<Profile>,
+    verified: Option<Uuid>,
+    review: Review,
     busy: HashSet<Uuid>,
     active: HashMap<Uuid, Mount>,
     errors: HashMap<Uuid, String>,
@@ -101,6 +103,8 @@ impl App {
             view: None,
             list: load(&root())?,
             draft: None,
+            verified: None,
+            review: Review::default(),
             busy: HashSet::new(),
             active: HashMap::new(),
             errors: HashMap::new(),
@@ -172,37 +176,19 @@ impl App {
         if !secret.is_empty() {
             p.protected_secret = protect(&secret)?;
         }
-        p.read_only = data["ro"] == true;
-        p.name = if field("name").is_empty() {
-            p.host.replace(':', "-").chars().take(32).collect()
-        } else {
-            field("name").into()
-        };
-        p.folders = serde_json::from_value(data["folders"].clone())?;
-        for f in &mut p.folders {
-            f.path = remote_path(&f.path);
-            f.validate()?;
-        }
-        p.letter = field("letter")
-            .chars()
-            .next()
-            .or_else(|| {
-                "VWXYUTSRQPONMLKJIHGFEDZ".chars().find(|l| {
-                    !occupied(*l) && !self.list.iter().any(|x| x.id != p.id && x.letter == *l)
-                })
-            })
-            .context("Boş sürücü harfi yok.")?;
+        p.validate(false)?;
+        Ok(p)
+    }
+    fn check_letter(&self, p: &Profile) -> Result<()> {
         ensure!(
             !occupied(p.letter)
                 && !self
                     .list
                     .iter()
                     .any(|x| x.id != p.id && x.letter == p.letter),
-            "Sürücü harfi dolu. Diğer seçeneklerden başka bir harf seç."
+            "Harf artık kullanımda. Geri dönüp başka bir harf seç."
         );
-        p.auto_mount = true;
-        p.validate(!p.folders.is_empty())?;
-        Ok(p)
+        Ok(())
     }
     fn check(&mut self, mut p: Profile, manual: bool, path: Option<String>) {
         let h = self.w.0 as usize;
@@ -247,7 +233,17 @@ impl App {
     fn input(&mut self, mut d: Value) -> Result<()> {
         let action = d["action"].as_str().unwrap_or("").to_owned();
         ensure!(!self.exiting, "Uygulama kapanıyor.");
+        if action != "confirm" {
+            self.review.clear();
+        }
+        if matches!(
+            action.as_str(),
+            "new" | "cancel" | "edit" | "reuse" | "back"
+        ) {
+            self.verified = None;
+        }
         match action.as_str() {
+            "back" | "revise" => {}
             "ready" => {
                 self.state();
                 self.send(json!({"type":"ready"}));
@@ -276,16 +272,44 @@ impl App {
                     self.send(json!({"type":"key","path":String::from_utf16_lossy(&buf[..buf.iter().position(|v|*v==0).unwrap_or_default()])}));
                 }
             },
-            "save" | "browse" => {
+            "browse" => {
                 ensure!(self.submitting.is_none(), "Bağlantı sürüyor.");
                 let p = self.read(&mut d)?;
                 ensure!(
                     !self.busy.contains(&p.id) && !self.active.contains_key(&p.id),
                     "Önce diski ayır."
                 );
-                let path =
-                    (action == "browse").then(|| remote_path(d["path"].as_str().unwrap_or("")));
-                self.check(p, true, path);
+                let path = remote_path(d["path"].as_str().unwrap_or(""));
+                self.check(p, true, Some(path));
+            }
+            "review" => {
+                ensure!(self.submitting.is_none(), "Bağlantı sürüyor.");
+                let p = self.draft.as_ref().context("Bağlantıyı yeniden aç.")?;
+                ensure!(self.verified == Some(p.id), "Önce sunucuya bağlan.");
+                let token = self.review.prepare(
+                    p,
+                    d["letter"].as_str().unwrap_or(""),
+                    d["name"].as_str().unwrap_or(""),
+                    d["ro"] == true,
+                    serde_json::from_value(d["folders"].clone())?,
+                )?;
+                let chosen = self.review.snapshot()?;
+                self.check_letter(chosen)?;
+                self.send(json!({"type":"review","token":token,"host":chosen.host,"port":chosen.port,"user":chosen.username,"letter":chosen.letter,"name":chosen.name,"folders":chosen.folders,"ro":chosen.read_only}));
+            }
+            "confirm" => {
+                let p = self
+                    .review
+                    .confirm(Uuid::parse_str(d["token"].as_str().unwrap_or(""))?)?;
+                ensure!(
+                    self.verified == Some(p.id)
+                        && self.submitting.is_none()
+                        && !self.busy.contains(&p.id)
+                        && !self.active.contains_key(&p.id),
+                    "Seçimi yeniden kontrol et."
+                );
+                self.check_letter(&p)?;
+                self.check(p, true, None);
             }
             "exit" => {
                 ensure!(self.busy.is_empty(), "İşlem tamamlanınca tekrar dene.");
@@ -389,6 +413,7 @@ impl App {
                     Ok(Some(l)) => {
                         self.busy.remove(&id);
                         self.submitting = None;
+                        self.verified = Some(p.id);
                         self.draft = Some(p);
                         self.send(json!({"type":"listing","path":l.dir,"children":l.children}));
                     }
@@ -400,6 +425,7 @@ impl App {
                         if manual {
                             self.submitting = None;
                             self.draft = None;
+                            self.verified = None;
                             self.send(json!({"type":"saved"}));
                         }
                         self.work(move || Event::Started(id, Mount::start(&p, &tool(), &root())));
@@ -492,6 +518,7 @@ unsafe fn restore(h: HWND) {
 
 pub unsafe extern "system" fn dialog(h: HWND, msg: u32, wp: usize, lp: isize) -> isize {
     if msg == WM_INITDIALOG {
+        SetWindowTextW(h, wide("CuroFS").as_ptr());
         match App::new(Win(h)) {
             Ok(mut a) => {
                 tray(Win(h), NIM_ADD);

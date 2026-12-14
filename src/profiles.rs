@@ -325,3 +325,70 @@ pub fn persist(dir: &Path, list: &mut Vec<Profile>, p: Profile) -> Result<()> {
     *list = next;
     Ok(())
 }
+
+/// Only a reviewed snapshot may be submitted. No fallback letter or folder.
+#[derive(Default)]
+pub struct Review(Option<(Uuid, Profile)>);
+impl Review {
+    pub fn clear(&mut self) {
+        self.0 = None;
+    }
+    pub fn prepare(
+        &mut self,
+        verified: &Profile,
+        letter: &str,
+        name: &str,
+        read_only: bool,
+        mut folders: Vec<Folder>,
+    ) -> Result<Uuid> {
+        self.clear();
+        ensure!(
+            !verified.host_key.is_empty() && !verified.algorithm.is_empty(),
+            "Önce SSH bağlantısını doğrula."
+        );
+        ensure!(
+            letter.len() == 1 && matches!(letter.as_bytes()[0], b'D'..=b'Z'),
+            "Bir sürücü harfi seç."
+        );
+        ensure!(!folders.is_empty(), "En az bir klasör seç.");
+        let mut paths = HashSet::new();
+        for f in &mut folders {
+            f.path = remote_path(&f.path);
+            ensure!(
+                paths.insert(f.path.trim_end_matches('/').to_owned()),
+                "Aynı klasörü iki kez seçtin."
+            );
+        }
+        let mut p = verified.clone();
+        p.name = if name.trim().is_empty() {
+            p.host.replace(':', "-").chars().take(32).collect()
+        } else {
+            name.trim().to_owned()
+        };
+        p.letter = letter.chars().next().unwrap();
+        p.folders = folders;
+        p.read_only = read_only;
+        p.auto_mount = true;
+        p.validate(true)?;
+        let token = Uuid::new_v4();
+        self.0 = Some((token, p));
+        Ok(token)
+    }
+    pub fn snapshot(&self) -> Result<&Profile> {
+        self.0
+            .as_ref()
+            .map(|(_, p)| p)
+            .context("Önce disk ayarlarını gözden geçir.")
+    }
+    pub fn confirm(&mut self, token: Uuid) -> Result<Profile> {
+        let (expected, p) = self
+            .0
+            .take()
+            .context("Önce disk ayarlarını gözden geçir.")?;
+        ensure!(
+            token == expected,
+            "Seçim değişti. Ayarları tekrar kontrol et."
+        );
+        Ok(p)
+    }
+}

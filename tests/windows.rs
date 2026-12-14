@@ -213,8 +213,9 @@ fn real_drives() -> Result<()> {
     for p in [&mut pa, &mut pb] {
         let mut home = p.clone();
         home.folders.clear();
-        visit(&mut home, None, |f| f.starts_with("SHA256:"))?;
-        ensure!(home.folders[0].path == "/");
+        ensure!(visit(&mut home, None, |_| true).is_err());
+        let listing = visit(&mut home, Some(String::new()), |f| f.starts_with("SHA256:"))?.unwrap();
+        ensure!(listing.dir == "/" && home.folders.is_empty());
         visit(p, None, |_| true)?;
         let dirs = visit(p, Some("/".into()), |_| false)?.unwrap();
         ensure!(dirs.children.contains(&"two words".to_string()));
@@ -342,8 +343,12 @@ fn native_sftp() -> Result<()> {
         dir.children.contains(&"fixture".to_owned()),
         "unexpected working directory"
     );
+    ensure!(p.folders.is_empty());
+    p.folders.push(Folder {
+        alias: "Ev".into(),
+        path: dir.dir.clone(),
+    });
     visit(&mut p, None, |_| false)?;
-    ensure!(p.folders[0].path == dir.dir);
     let mut m = Mount::start(&p, &exe, &tmp.0)?;
     let result = (|| -> Result<()> {
         ensure!(m.healthy(&p), "remote health");
@@ -355,4 +360,55 @@ fn native_sftp() -> Result<()> {
     })();
     m.stop()?;
     result
+}
+
+#[test]
+fn explicit_drive_and_folders_required() -> Result<()> {
+    let mut r = Review::default();
+    let mut p = example();
+    p.host_key.clear();
+    assert!(
+        r.prepare(&p, "V", "Test", false, p.folders.clone())
+            .is_err()
+    );
+    p.host_key = "verified".into();
+    p.algorithm = "ssh-ed25519".into();
+    for letter in ["", "V:", "v", "C", "1", "AB"] {
+        assert!(
+            r.prepare(&p, letter, "Test", false, p.folders.clone())
+                .is_err()
+        );
+    }
+    assert!(r.prepare(&p, "V", "Test", false, vec![]).is_err());
+    let mut copy = p.folders[0].clone();
+    copy.alias = "Copy".into();
+    assert!(
+        r.prepare(&p, "V", "Test", false, vec![p.folders[0].clone(), copy])
+            .is_err()
+    );
+    assert!(r.snapshot().is_err());
+    Ok(())
+}
+#[test]
+fn review_is_one_time_and_immutable() -> Result<()> {
+    let mut r = Review::default();
+    let mut p = example();
+    p.host_key = "verified".into();
+    p.algorithm = "ssh-ed25519".into();
+    let prepare = |r: &mut Review| r.prepare(&p, "W", "Seçim", true, p.folders.clone());
+    let old = prepare(&mut r)?;
+    r.clear();
+    assert!(r.confirm(old).is_err());
+    let _ = prepare(&mut r)?;
+    assert!(r.confirm(old).is_err());
+    let token = prepare(&mut r)?;
+    let result = r.confirm(token)?;
+    assert!(
+        result.read_only
+            && result.letter == 'W'
+            && result.folders == p.folders
+            && result.id == p.id
+    );
+    assert!(r.confirm(token).is_err());
+    Ok(())
 }

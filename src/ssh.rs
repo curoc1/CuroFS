@@ -1,4 +1,4 @@
-use crate::profiles::{Folder, Profile, remote_path};
+use crate::profiles::{Profile, remote_path};
 use anyhow::{Context, Result, ensure};
 use base64::{
     Engine,
@@ -56,7 +56,7 @@ pub fn visit(
     path: Option<String>,
     trust: impl Fn(&str) -> bool + Send + Sync + 'static,
 ) -> Result<Option<Listing>> {
-    p.validate(false)?;
+    p.validate(path.is_none())?;
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -146,12 +146,6 @@ pub fn visit(
                     .collect();
                 children.sort();
                 return Ok(Some(Listing { dir, children }));
-            }
-            if p.folders.is_empty() {
-                p.folders.push(Folder {
-                    alias: "Ev".into(),
-                    path: remote_path(&sftp.canonicalize(".").await?),
-                });
             }
             p.validate(true)?;
             for f in &p.folders {

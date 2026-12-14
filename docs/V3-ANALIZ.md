@@ -1,5 +1,7 @@
 # CuroFS v3 · Gereksinimler, kullanım ve riskler
 
+> Bu belge 3.0 sürümünün ilk tasarımını ve testlerini kaydeder. [3.1 güncellemesinde](RELEASE-v3.1.md) kullanıcı geri bildirimi üzerine otomatik klasör ve harf seçimi kaldırıldı. Artık kullanıcı seçim yapıp özeti onaylar. Önceden kaydedilmiş disklerin açılış davranışı korunur.
+
 ## Kullanıcının yapmak istediği iş
 
 Bir Windows kullanıcısı, uzaktaki dosyasını her gün Dosya Gezgini’nde bulmak istiyor. İlk bağlantıda adresi ve kimlik bilgisini bilmesi yeterli olmalı. Günlük kullanımda önceki tercihi korunmalı. Aynı sunucudaki çalışma klasörlerini farklı adlarla veya ayrı sürücülerde açabilmeli. Bu değerlendirme ürün talebi ve v2 akışı üzerinden yapıldı. Bağımsız kullanıcılarla bir kullanılabilirlik araştırması yapılmadı.

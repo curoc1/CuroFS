@@ -45,9 +45,13 @@
 <p>Pencereyi kapatsan da disklerin bağlı kalır.</p>
 <div id="cards"></div>
 </section>
-<form id="editor" autocomplete="off" hidden>
+<section id="editor" hidden>
 <fieldset>
+<ol id="steps" aria-label="Disk kurulum adımları">
+<li>1 · Bağlantı</li><li>2 · Klasör ve harf</li><li>3 · Onay</li>
+</ol>
 <header><h1 id="heading">Disk bağla</h1><button type="button" class="link" id="cancel">Vazgeç</button></header>
+<form id="login" autocomplete="off">
 <p id="intro">Windows veya Linux bilgisayarının SSH bilgilerini gir.</p>
 <label for="host">Sunucu adresi</label>
 <input id="host" required placeholder="IP adresi veya sunucu adı" spellcheck="false">
@@ -57,23 +61,40 @@
 <div class="between"><label for="password" id="secretLabel">Parola</label><button class="link" type="button" id="method">SSH anahtarı kullan</button></div>
 <div id="keyrow" hidden><button type="button" id="pick">Anahtar dosyası seç</button><small id="file"></small></div>
 <div class="password"><input id="password" type="password" autocomplete="new-password" placeholder="SSH parolan" required><button type="button" class="link" id="reveal">Göster</button></div>
-<details id="more"><summary>Klasörler ve diğer seçenekler</summary>
-<div class="row"><label>Disk adı<input id="name" maxlength="32" placeholder="Sunucu adı"></label>
-<label>Harf<select id="letter"></select></label><label>SSH portu<input id="port" type="number" value="22" min="1" max="65535" required></label></div>
-<label class="check"><input type="checkbox" id="ro">Salt okunur bağla</label>
-<p class="hint">Klasör seçmezsen hesabının başlangıç klasörü bağlanır.</p>
-<div id="list"></div>
-<div class="row"><button id="browse" type="button">Sunucudan seç</button><button id="manual" type="button">Yol yaz</button></div>
-<div id="picker" hidden>
-<strong id="location"></strong>
-<div id="dirs"></div>
-<div class="row"><button type="button" id="up">Üst klasör</button><button type="button" class="primary" id="add">Bu klasörü ekle</button></div>
-</div>
+<details id="more"><summary>Özel SSH portu ve başlangıç yolu</summary>
+<div class="row"><label>Başlangıç yolu<input id="start" placeholder="Hesabımın klasörü"></label>
+<label>SSH portu<input id="port" type="number" value="22" min="1" max="65535" required></label></div>
 </details>
-<button type="submit" class="primary" id="submit">Diski bağla</button>
-<small class="note">Parolan bu Windows hesabında şifrelenerek saklanır.</small>
-</fieldset>
+<button type="submit" class="primary wide" id="submit">Bağlan ve klasörleri göster →</button>
+<small class="note">Bu adımda disk oluşturulmaz. Parolanı son onayda bu Windows hesabında şifreleyerek kaydederiz.</small>
 </form>
+<section id="choose" hidden>
+<div class="row choices">
+<label>Sürücü harfi<select id="letter" required></select></label>
+<label>Disk adı <span class="optional">(isteğe bağlı)</span><input id="name" maxlength="32" placeholder="Sunucu adı"></label>
+</div>
+<div class="between"><label for="location">Uzak klasörler</label><button class="link" id="root">Başlangıca dön</button></div>
+<div id="picker">
+<form id="jump" class="row"><button id="up" type="button" aria-label="Üst klasöre git" title="Üst klasör">↑</button><input id="location" spellcheck="false" required aria-label="Uzak klasör yolu"><button>Git</button></form>
+<button id="add" class="wide">Bu klasörü seç</button>
+<div id="dirs" aria-label="Alt klasörler"></div>
+</div>
+<small class="hint">Adına tıklayarak klasörü aç. ＋ ile bir veya daha fazla klasör seç.</small>
+<div class="between"><strong id="count" aria-live="polite"></strong><button class="link" id="manual">Yol yazarak ekle</button></div>
+<div id="list"></div>
+<label class="check"><input type="checkbox" id="ro">Salt okunur bağla</label>
+<small id="needed" class="hint" role="status"></small>
+<div class="actions"><button id="back">← Geri</button><button class="primary" id="review" disabled>Seçimleri kontrol et →</button></div>
+</section>
+<section id="summary" hidden>
+<p>Bu ayarlar doğruysa diski bağla. Değiştirmek için geri dön.</p>
+<article id="receipt"></article>
+<p id="access"></p>
+<small>Bu disk Windows oturumunu açtığında yeniden bağlanır. Durdurmak için Disklerim ekranından Ayır’ı seç.</small>
+<div class="actions"><button id="revise">← Geri</button><button class="primary" id="confirm">Diski bağla</button></div>
+</section>
+</fieldset>
+</section>
 <p id="progress" role="status"></p>
 </div>
 </main>
@@ -86,7 +107,7 @@
 <h3>İlk bağlantı</h3>
 <p>Gösterilen parmak izini sunucu sahibinden aldığın değerle karşılaştır. Eşleşmiyorsa onaylama.</p>
 <h3>Birden fazla klasör</h3>
-<p>Klasörler ve diğer seçenekleri aç. Sunucudan seç ile klasöre girip ekle. Kayıtlı bir diski düzenlemek için önce Ayır’a bas.</p>
+<p>Bağlantıdan sonra sürücü harfini seç. Klasör adına tıklayıp içine gir veya yanındaki ＋ ile ekle. Gerekirse yolu doğrudan yaz. Son ekranda harfi ve klasörleri onayla. Kayıtlı diski düzenlemek için önce Ayır’a bas.</p>
 <button class="primary" id="got">Anladım</button></dialog>
 <script>/*code*/</script>
 </body></html>
