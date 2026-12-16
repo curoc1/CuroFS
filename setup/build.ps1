@@ -1,7 +1,7 @@
 param([string]$MakeNSIS="makensis.exe")
 $ErrorActionPreference="Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
-$out=Join-Path $PWD 'artifacts\publish-v31'
+$out=Join-Path $PWD 'artifacts\publish-v32'
 New-Item -ItemType Directory -Force $out | Out-Null
 cargo build --release --locked
 if($LASTEXITCODE){throw 'Cargo build failed'}
@@ -13,7 +13,7 @@ foreach($exe in @('CuroFS.exe','curofs-cli.exe')){
 }
 $ui=Join-Path $out 'CuroFS.exe'
 $resource=[Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($ui))
-if($resource.Contains('CuroFS Preview') -or (Get-Item $ui).VersionInfo.ProductVersion -ne '3.1.0'){
+if($resource.Contains('CuroFS Preview') -or (Get-Item $ui).VersionInfo.ProductVersion -ne '3.2.0'){
  throw 'Stale CuroFS dialog or version resource'
 }
 $wv=$meta.packages | Where-Object name -eq 'webview2-com-sys'
@@ -43,4 +43,4 @@ $sig=Get-AuthenticodeSignature -LiteralPath $bootstrap
 if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '^CN=Microsoft Corporation,'){throw 'Invalid WebView2 signature'}
 & $MakeNSIS /INPUTCHARSET UTF8 /V2 setup\CuroFS.nsi
 if($LASTEXITCODE){throw 'NSIS failed'}
-Get-FileHash artifacts\CuroFS-Setup-v3.1.0-x64.exe | Format-List
+Get-FileHash artifacts\CuroFS-Setup-v3.2.0-x64.exe | Format-List

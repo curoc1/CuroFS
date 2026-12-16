@@ -21,9 +21,13 @@ function wait(message){
  if(message)$("progress").scrollIntoView({block:"nearest"});
 }
 let page=0,token="",verified=false,baseTitle="",children=[];
+const nested=()=>$("list").childElementCount>1||$("nest").checked;
 const selected=()=>[...$("list").children].map(item=>{
- const [a,b]=item.querySelectorAll("input");return {Alias:a.value.trim(),Path:b.value.trim()};
+ const [a,b]=item.querySelectorAll("input");return {Alias:nested()?a.value.trim():"",Path:b.value.trim()};
 });
+const folderTitle=path=>path.split(/[\\/]/).filter(Boolean).pop()?.replaceAll(":","")||"Kök";
+const destination=(letter,alias)=>letter+":\\"+alias;
+$("nest").onchange=check;
 function step(n){
  page=n;token="";resetError();wait("");
  document.body.dataset.page=n;
@@ -57,14 +61,18 @@ function map(path,alias){
   input.value=val;input.required=true;input.spellcheck=false;input.oninput=check;
   label.append(input);item.append(label);return input;
  }
- const name=field("Görünen ad",alias);
+ const name=field("Klasör adı",alias||(path?folderTitle(path):""));
  const dir=field("Uzak yol",path);dir.placeholder="/srv veya C:/Veri";
- item.append(button("Çıkar",()=>{item.remove();check()},"danger"));
+ item.append(button("Çıkar",()=>{item.remove();if(!$("list").childElementCount)$("nest").checked=false;check()},"danger"));
  $("list").append(item);check();
+ if(page===2){
+  item.scrollIntoView({block:"nearest"});
+  $("ro").scrollIntoView({block:"nearest"});
+ }
  if(!path){
   let custom=false;name.addEventListener("input",()=>{custom=true});
   dir.addEventListener("input",()=>{
-   if(!custom)name.value=dir.value.trim().split(/[\\/]/).filter(Boolean).pop()?.replaceAll(":","")||"Kök";
+   if(!custom)name.value=folderTitle(dir.value.trim());
    check();
   });
   dir.focus();
@@ -74,12 +82,27 @@ function check(){
  const folders=selected();
  $("count").textContent=folders.length?folders.length+" klasör seçildi":"Henüz klasör seçilmedi";
  const letter=$("letter").value;
+ const named=nested();
+ $("layout").hidden=!folders.length;
+ $("nestRow").hidden=folders.length!==1;
+ for(const item of $("list").children){
+  item.classList.toggle("direct",!named);
+  const label=item.firstElementChild;
+  label.hidden=!named;
+  label.querySelector("input").disabled=!named;
+ }
+ const root=letter?destination(letter,""):"disk";
+ $("layoutHint").textContent=folders.length>1
+  ?"Her klasör diskte ayrı görünür. Karışmamaları için adları farklı olmalı."
+  :named?(letter&&folders[0]?.Alias?"Dosyaların açılacağı yer: "+root+folders[0].Alias:"Alt klasör için bir ad seç.")
+  :letter?"Dosyalar doğrudan "+root+" içinde görünecek.":"Dosyalar doğrudan diskte görünecek.";
  let reason="";
  if($("letter").options.length===1)reason="Boş sürücü harfi yok. Önce bir harf boşalt.";
  else if(!letter)reason="Bir sürücü harfi seç.";
  else if(!folders.length)reason="Bağlamak istediğin klasörü seç.";
- else if(folders.some(f=>!f.Alias||!f.Path))reason="Her klasör için bir ad ve tam yol gir.";
- else if(new Set(folders.map(f=>f.Alias.toLowerCase())).size!==folders.length)reason="Görünen adları farklı seç.";
+ else if(folders.some(f=>!f.Path))reason="Uzak klasörün tam yolunu gir.";
+ else if(named&&folders.some(f=>!f.Alias))reason="Her alt klasöre bir ad ver.";
+ else if(new Set(folders.map(f=>f.Alias.toLowerCase())).size!==folders.length)reason="Klasör adlarını farklı seç.";
  $("needed").textContent=reason;
  $("review").disabled=!!reason;
  const paths=new Set(folders.map(f=>f.Path));
@@ -106,6 +129,7 @@ function edit(p=null,reuse=false){
  for(const l of [...new Set((p?.letter||"")+free)].sort())$("letter").add(new Option(l+":",l));
  $("letter").value=p?.letter||"";
  $("more").open=false;
+ $("nest").checked=p?.folders?.length===1&&!!p.folders[0].Alias;
  $("list").replaceChildren(); for(const f of p?.folders||[])map(f.Path,f.Alias);
  $("parsed").textContent=p?.port&&p.port!==22?"SSH portu "+p.port:"kullanıcı@sunucu:port biçiminde de yapıştırabilirsin.";
  auth();step(1);$("host").focus();
@@ -163,8 +187,8 @@ $("root").onclick=()=>browse($("start").value.trim());
 $("up").onclick=()=>browse(current.replace(/\/?[^/]+\/?$/,"")||"/");
 function addPath(path){
  if(selected().some(f=>f.Path===path))return;
- let title=path.split("/").filter(Boolean).pop()?.replaceAll(":","")||"Kök";
- const names=new Set(selected().map(f=>f.Alias.toLowerCase()));
+ const title=folderTitle(path);
+ const names=new Set([...$("list").children].map(item=>item.querySelector("input").value.trim().toLowerCase()));
  let alias=title;
  for(let i=2;names.has(alias.toLowerCase());i++)alias=title+" "+i;
  map(path,alias);
@@ -202,7 +226,7 @@ function summary(d){
  box.replaceChildren(el("h3",d.name+" ("+d.letter+":)"),el("p",d.user+"@"+d.host+" · SSH "+d.port));
  for(const f of d.folders){
   const route=el("div","","route");
-  route.append(el("span",f.Path),el("b","→ "+d.letter+":\\"+f.Alias));box.append(route);
+  route.append(el("span",f.Path),el("b","→ "+destination(d.letter,f.Alias)+(f.Alias?"":" (doğrudan)")));box.append(route);
  }
  $("access").textContent=d.ro?"Salt okunur. Dosyaları açabilirsin. Değişiklik yapılamaz.":"Okuma ve yazma açık. Burada değiştirdiğin veya sildiğin dosyalar sunucuda da değişir.";
  $("access").classList.toggle("readonly",d.ro);
@@ -243,7 +267,7 @@ function render(d){
  }
  }
  const more=el("details");more.append(el("summary","Klasörler ve yeni disk"));
- for(const f of p.folders)more.append(el("small",f.Alias+"   →   "+f.Path));
+ for(const f of p.folders)more.append(el("small",f.Path+"   →   "+destination(p.letter,f.Alias)));
  if(!p.busy)more.append(button("Aynı sunucudan disk ekle",()=>send("reuse",{id:p.id}),"link"));
  card.append(buttons,more);
  if(!p.auto)card.append(el("small","Tekrar bağlayana kadar bu disk kapalı kalır."));

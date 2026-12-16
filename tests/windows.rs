@@ -272,6 +272,47 @@ fn real_drives() -> Result<()> {
     let blocked = fs::write(format!(r"{}:\Bir\blocked.txt", ro.letter), "denied").is_err();
     m.stop()?;
     ensure!(blocked && !one.0.join("data/one/blocked.txt").exists());
+
+    let mut p = profiles[0].clone();
+    let drive = PathBuf::from(format!(r"{}:\", p.letter));
+    for (path, alias, expected, ro) in [
+        ("/", "", "one/read.txt", false),
+        ("/one", "", "read.txt", false),
+        ("/two words", "", "write.txt", true),
+        ("/one", "Kök", "Kök/read.txt", false),
+    ] {
+        p.read_only = ro;
+        p.folders = vec![Folder {
+            path: path.into(),
+            alias: alias.into(),
+        }];
+        visit(&mut p, None, |_| false)?;
+        let mut mount = Mount::start(&p, &exe, &one.0)?;
+        let check = (|| -> Result<()> {
+            ensure!(mount.healthy(&p), "health {path}");
+            let output = fs::read_to_string(drive.join(expected))?;
+            ensure!(output.ends_with(p.letter));
+            ensure!(drive.join("Kök").exists() != alias.is_empty());
+            if path == "/one" && alias.is_empty() {
+                ensure!(!drive.join("one").exists());
+                fs::write(drive.join("direct.txt"), "direct")?;
+                for _ in 0..50 {
+                    if one.0.join("data/one/direct.txt").exists() {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(150));
+                }
+                ensure!(fs::read_to_string(one.0.join("data/one/direct.txt"))? == "direct");
+            }
+            if ro {
+                ensure!(fs::write(drive.join("blocked.txt"), "denied").is_err());
+            }
+            Ok(())
+        })();
+        mount.stop()?;
+        ensure!(!occupied(p.letter));
+        check?;
+    }
     Ok(())
 }
 #[test]
@@ -345,14 +386,14 @@ fn native_sftp() -> Result<()> {
     );
     ensure!(p.folders.is_empty());
     p.folders.push(Folder {
-        alias: "Ev".into(),
+        alias: String::new(),
         path: dir.dir.clone(),
     });
     visit(&mut p, None, |_| false)?;
     let mut m = Mount::start(&p, &exe, &tmp.0)?;
     let result = (|| -> Result<()> {
         ensure!(m.healthy(&p), "remote health");
-        let base = PathBuf::from(format!(r"{}:\Ev\fixture", p.letter));
+        let base = PathBuf::from(format!(r"{}:\fixture", p.letter));
         ensure!(fs::read_to_string(base.join("source.txt"))? == "CuroFS");
         fs::write(base.join("test.txt"), "passed")?;
         thread::sleep(Duration::from_secs(3));
@@ -410,5 +451,27 @@ fn review_is_one_time_and_immutable() -> Result<()> {
             && result.id == p.id
     );
     assert!(r.confirm(token).is_err());
+    Ok(())
+}
+
+#[test]
+fn direct_and_legacy_single_folder_roundtrip() -> Result<()> {
+    let mut p = example();
+    p.folders.truncate(1);
+    let tmp = Temp::new();
+    save(&tmp.0, &[p.clone()])?;
+    ensure!(load(&tmp.0)?[0].direct().is_none());
+    p.host_key = "test".into();
+    p.algorithm = "ssh-ed25519".into();
+    p.folders[0].alias.clear();
+    let mut review = Review::default();
+    let token = review.prepare(&p, "V", "Disk", false, p.folders.clone())?;
+    save(&tmp.0, &[review.confirm(token)?])?;
+    ensure!(load(&tmp.0)?[0].direct() == Some("/one"));
+    p.folders.push(example().folders[1].clone());
+    ensure!(p.validate(true).is_err());
+    p.folders.truncate(1);
+    p.folders[0].path = "/../".into();
+    ensure!(p.validate(true).is_err());
     Ok(())
 }

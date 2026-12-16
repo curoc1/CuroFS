@@ -2,16 +2,16 @@ Unicode true
 !include "x64.nsh"
 !include "LogicLib.nsh"
 Name "CuroFS"
-OutFile "..\artifacts\CuroFS-Setup-v3.1.0-x64.exe"
+OutFile "..\artifacts\CuroFS-Setup-v3.2.0-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\CuroFS"
 RequestExecutionLevel user
 Icon "CuroFS.ico"
 UninstallIcon "CuroFS.ico"
-VIProductVersion "3.1.0.0"
+VIProductVersion "3.2.0.0"
 VIAddVersionKey "ProductName" "CuroFS"
 VIAddVersionKey "FileDescription" "CuroFS Kurulum"
 VIAddVersionKey "LegalCopyright" "CurocX"
-VIAddVersionKey "FileVersion" "3.1.0"
+VIAddVersionKey "FileVersion" "3.2.0"
 SetCompressor /SOLID zlib
 
 AutoCloseWindow true
@@ -61,8 +61,8 @@ Section
 getdriver:
     InitPluginsDir
     SetOutPath "$PLUGINSDIR"
-    File "..\artifacts\publish-v31\WebView2Loader.dll"
-    File "..\artifacts\publish-v31\CuroFS.exe"
+    File "..\artifacts\publish-v32\WebView2Loader.dll"
+    File "..\artifacts\publish-v32\CuroFS.exe"
     DetailPrint "WinFsp indiriliyor ve doğrulanıyor..."
     ExecWait '"$PLUGINSDIR\CuroFS.exe" --install-winfsp' $0
     StrCmp $0 3010 reboot
@@ -76,17 +76,17 @@ failed:
     Abort
 installed:
     SetOutPath "$INSTDIR"
-    File "..\artifacts\publish-v31\WebView2Loader.dll"
-    File "..\artifacts\publish-v31\CuroFS.exe"
-    File "..\artifacts\publish-v31\curofs-cli.exe"
-    File "..\artifacts\publish-v31\rclone.exe"
-    File "..\artifacts\publish-v31\THIRD-PARTY.txt"
+    File "..\artifacts\publish-v32\WebView2Loader.dll"
+    File "..\artifacts\publish-v32\CuroFS.exe"
+    File "..\artifacts\publish-v32\curofs-cli.exe"
+    File "..\artifacts\publish-v32\rclone.exe"
+    File "..\artifacts\publish-v32\THIRD-PARTY.txt"
     CreateShortcut "$SMPROGRAMS\CuroFS.lnk" "$INSTDIR\CuroFS.exe"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     WriteRegStr HKCU "${RUN}" "CuroFS" '"$INSTDIR\CuroFS.exe" --startup'
     WriteRegStr HKCU "${ARP}" "DisplayName" "CuroFS"
     WriteRegStr HKCU "${ARP}" "DisplayIcon" "$INSTDIR\CuroFS.exe"
-    WriteRegStr HKCU "${ARP}" "DisplayVersion" "3.1.0"
+    WriteRegStr HKCU "${ARP}" "DisplayVersion" "3.2.0"
     WriteRegStr HKCU "${ARP}" "Publisher" "CurocX"
     WriteRegStr HKCU "${ARP}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
     IfSilent +2

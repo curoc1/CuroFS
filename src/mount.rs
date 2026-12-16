@@ -106,6 +106,16 @@ impl Mount {
         let mut cmd = command(exe);
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let port = listener.local_addr()?.port();
+        // Keep the chosen path in the environment alongside the other SFTP settings.
+        let probe = if let Some(path) = p.direct() {
+            cmd.env("RCLONE_CONFIG_FOLDERS_TYPE", "alias")
+                .env("RCLONE_CONFIG_FOLDERS_REMOTE", format!("source:{path}"));
+            format!("{}:\\", p.letter)
+        } else {
+            cmd.env("RCLONE_CONFIG_FOLDERS_TYPE", "combine")
+                .env("RCLONE_CONFIG_FOLDERS_UPSTREAMS", upstreams(p));
+            format!("{}:\\{}", p.letter, p.folders[0].alias)
+        };
         cmd.args([
             "mount",
             "folders:",
@@ -136,8 +146,6 @@ impl Mount {
             "--no-console",
         ])
         .env("RCLONE_RC_PASS", pass.as_str())
-        .env("RCLONE_CONFIG_FOLDERS_TYPE", "combine")
-        .env("RCLONE_CONFIG_FOLDERS_UPSTREAMS", upstreams(p))
         .env("RCLONE_CONFIG_SOURCE_TYPE", "sftp")
         .env("RCLONE_CONFIG_SOURCE_HOST", &p.host)
         .env("RCLONE_CONFIG_SOURCE_PORT", p.port.to_string())
@@ -188,10 +196,7 @@ impl Mount {
         let now = Instant::now();
         while now.elapsed() < Duration::from_secs(32) && m.running() {
             thread::sleep(Duration::from_millis(80));
-            if occupied(m.letter)
-                && Path::new(&format!("{}:\\{}", m.letter, p.folders[0].alias)).is_dir()
-                && m.call("core/version").is_ok()
-            {
+            if occupied(m.letter) && Path::new(&probe).is_dir() && m.call("core/version").is_ok() {
                 return Ok(m);
             }
         }

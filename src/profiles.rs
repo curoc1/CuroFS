@@ -146,7 +146,10 @@ pub fn valid_name(s: &str) -> bool {
 }
 impl Folder {
     pub fn validate(&self) -> Result<()> {
-        ensure!(valid_name(&self.alias), "Windows klasör adı geçersiz.");
+        ensure!(
+            self.alias.is_empty() || valid_name(&self.alias),
+            "Windows klasör adı geçersiz."
+        );
         ensure!(
             self.path.starts_with('/')
                 && !self
@@ -160,6 +163,14 @@ impl Folder {
     }
 }
 impl Profile {
+    /// An empty alias maps one directory directly. Named legacy mappings keep their paths.
+    pub fn direct(&self) -> Option<&str> {
+        match self.folders.as_slice() {
+            [folder] if folder.alias.is_empty() => Some(&folder.path),
+            _ => None,
+        }
+    }
+
     pub fn secret(&self) -> Result<Zeroizing<String>> {
         let bytes = dpapi(&STANDARD.decode(&self.protected_secret)?, false)?;
         Ok(Zeroizing::new(std::str::from_utf8(&bytes)?.to_owned()))
@@ -205,6 +216,10 @@ impl Profile {
             let mut names = HashSet::new();
             for f in &self.folders {
                 f.validate()?;
+                ensure!(
+                    self.folders.len() == 1 || !f.alias.is_empty(),
+                    "Birden fazla klasör için her birine ayrı bir ad ver."
+                );
                 ensure!(
                     names.insert(f.alias.to_lowercase()),
                     "Klasör adları farklı olmalı."

@@ -2,14 +2,14 @@
 
 **Windows veya Linux’taki klasörlerini Dosya Gezgini’nde disk olarak aç.** CuroFS, Windows x64 için Rust ile geliştirilen bir SSH/SFTP istemcisidir.
 
-[**CuroFS v3.1.0 indir · Windows x64**](https://github.com/curoc1/CuroFS/releases/download/v3.1.0/CuroFS-Setup-v3.1.0-x64.exe) · [Sürüm ve SHA-256](https://github.com/curoc1/CuroFS/releases/tag/v3.1.0) · [Yeni bağlantı akışı](docs/RELEASE-v3.1.md)
+[**CuroFS v3.2.0 indir · Windows x64**](https://github.com/curoc1/CuroFS/releases/download/v3.2.0/CuroFS-Setup-v3.2.0-x64.exe) · [Sürüm ve SHA-256](https://github.com/curoc1/CuroFS/releases/tag/v3.2.0) · [Klasör görünümü](docs/RELEASE-v3.2.md)
 
 ## İlk bağlantı
 
 1. Kurucuyu çalıştır. Güncelliyorsan önce dosyaların aktarılmasını bekle ve açık CuroFS’te **Çıkış**’ı seç. Eski kayıtlar aynı Windows hesabında kalır.
 2. Sunucu adresi, kullanıcı adı ve SSH parolasını gir. Örneğin `ada@sunucu:2027` yapıştırırsan kullanıcı ve port otomatik doldurulur. `ssh -p 2027 ada@sunucu` biçimi de tanınır. Yapıştırılan komut çalıştırılmaz. Adrese parola yazma.
 3. **Bağlan ve klasörleri göster** ile SSH bağlantısını doğrula. İlk kullanımda sunucunun SHA-256 parmak izini yöneticinden veya kendi sunucu panelinden doğrula. Eşleşmiyorsa onaylama. Bu aşamada sürücü oluşmaz.
-4. **Klasör ve harf seç** ekranında kullanmak istediğin boş sürücü harfini seç. Klasör adına tıklayarak içine gir veya yanındaki **＋** ile ekle. Açık dizinin tamamını bağlamak için **Bu klasörü seç**’i kullan. İstersen disk adını belirleyip **Salt okunur bağla**’yı işaretle.
+4. **Klasör ve harf seç** ekranında kullanmak istediğin boş sürücü harfini seç. Klasör adına tıklayarak içine gir veya yanındaki **＋** ile ekle. Açık dizinin tamamını bağlamak için **Bu klasörü seç**’i kullan. Tek klasör seçersen içindekiler doğrudan diskte açılır. Örneğin `/home/deniz` içindeki `rapor.pdf` dosyasını `V:\rapor.pdf` yolunda görürsün. Bir ara klasör istiyorsan **İçeriği bir alt klasörde göster** kutusunu işaretle ve adını yaz. İstersen disk adını belirleyip **Salt okunur bağla**’yı işaretle.
 5. **Seçimleri kontrol et** ile sunucu, harf, klasörler ve erişim biçimini gözden geçir. **Geri** ile düzeltebilir, ilk bağlantıdaysan **Sıfırla** ile kaydetmeden başa dönebilirsin. Son düğmede seçtiğin harfi göreceksin. Örneğin **Z: diskini bağla**.
 6. Disk bağlanınca **Dosyaları aç** ile Dosya Gezgini’ne git. Disk yerel sürücü olarak listelenir. Dosyalar hâlâ uzaktaki sunucudadır.
 
@@ -21,6 +21,7 @@
 - **Ayır** — Disk çıkar. Uygulamayı tekrar açsan veya bilgisayarı yeniden başlatsan da kendiliğinden bağlanmaz. **Bağla** ile geri getirebilirsin.
 - **Çıkış** — Bağlı diskler güvenle ayrılır. Uygulama yeniden açıldığında veya Windows’ta oturum açtığında bu diskler geri gelir. V1 ve v2’de otomatik bağlantısı kapalı kayıtlar ayrılmış olarak gelir.
 - **Düzenle** — Önce diski ayır. Parola değişmediyse alanı boş bırak. Sunucu, port, kullanıcı veya giriş yöntemi değişirse kimlik bilgisini yeniden gir.
+- **Mevcut diskler** — Kayıtlı klasör adları güncellemede korunur. Eski bir diskte doğrudan görünüm için **Ayır → Düzenle** yolunu izle ve tek klasör seçiliyken **İçeriği bir alt klasörde göster** işaretini kaldır.
 - **Birden çok klasör** — İlk bağlantıda veya düzenlerken **Klasör ve harf seç** ekranında her klasörün yanındaki **＋** düğmesini kullan. **Yol yazarak ekle** ile `/srv/web` ya da `C:\Veri` gibi bir yol girebilirsin.
 - **Aynı sunucuda ikinci disk** — Kartın altındaki **Klasörler ve yeni disk → Aynı sunucudan disk ekle**’yi seç. Yeni kayıt ilk kaydın o andaki giriş bilgilerini kullanır. Daha sonra değişen parolayı her kayıtta ayrı güncelle.
 - **Başka sunucu** — **Disk ekle**’yi seç. Parola yerine SSH anahtarı kullanacaksan dosyayı kalıcı konumundan seç.
@@ -30,7 +31,7 @@
 | --- | --- | --- |
 | Sunucu 1 | `/home/demo/sites` | `V:\Siteler` |
 | Sunucu 1 | `/srv/archive` | `V:\Arşiv` |
-| Sunucu 2 | `/data` | `W:\Veri` |
+| Sunucu 2 | `/data` | `W:\` |
 
 Klasör sayısı için uygulamada sabit bir kota yok. Eşzamanlı disk sayısını boş sürücü harfleri, çok uzun eşleme listelerini de Windows ve rclone sınırları belirler. Aynı disk içindeki klasörlerin Windows adları farklı olmalıdır.
 
@@ -53,14 +54,14 @@ cargo test --release --locked
 ./setup/build.ps1 -MakeNSIS "C:\Program Files (x86)\NSIS\makensis.exe"
 ```
 
-Kurucu `artifacts\CuroFS-Setup-v3.1.0-x64.exe` olarak üretilir. Paket rclone ve üçüncü taraf lisans bildirimlerini içerir. CLI komutları `curofs-cli.exe doctor`, `curofs-cli.exe version` ve `curofs-cli.exe status` şeklindedir.
+Kurucu `artifacts\CuroFS-Setup-v3.2.0-x64.exe` olarak üretilir. Paket rclone ve üçüncü taraf lisans bildirimlerini içerir. CLI komutları `curofs-cli.exe doctor`, `curofs-cli.exe version` ve `curofs-cli.exe status` şeklindedir.
 
 ### İsteğe bağlı entegrasyon testleri
 
 Gerçek disk testi için WinFsp, OpenSSH istemcisi, iki boş sürücü harfi ve paket içindeki rclone gerekir. Test geçici dizinlerde iki yerel SFTP sunucusu başlatır. Parola, Ed25519, anahtar değişikliği, eşzamanlı okuma-yazma, salt okunur erişim ve güvenli bağlantı kesme sınanır.
 
 ```powershell
-$env:CUROFS_TEST_RCLONE = (Resolve-Path .\artifacts\publish-v31\rclone.exe).Path
+$env:CUROFS_TEST_RCLONE = (Resolve-Path .\artifacts\publish-v32\rclone.exe).Path
 cargo test --release --locked --test windows real_drives -- --ignored
 ```
 
